@@ -7,7 +7,7 @@
 *.dll
 *.so
 *.dylib
-eth-watchtower
+evm-watchtower
 build/
 
 # Test binary, built with `go test -c`
@@ -40,3 +40,6 @@ go.work.sum
 *.jsonl
 *.db
 .opencode
+
+# Local-only attic (preserved old repos/data, never commit)
+_backups/

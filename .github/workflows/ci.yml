@@ -72,14 +72,14 @@ jobs:
           cd src
           EXT=""
           if [ "${{ matrix.goos }}" = "windows" ]; then EXT=".exe"; fi
-          BINARY_NAME=eth-watchtower-${{ matrix.goos }}-${{ matrix.goarch }}${EXT}
+          BINARY_NAME=evm-watchtower-${{ matrix.goos }}-${{ matrix.goarch }}${EXT}
           env GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go build -o ../$BINARY_NAME .
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: binary-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: eth-watchtower-${{ matrix.goos }}-${{ matrix.goarch }}*
+          path: evm-watchtower-${{ matrix.goos }}-${{ matrix.goarch }}*
 
   release:
     needs: build
@@ -95,11 +95,11 @@ jobs:
           merge-multiple: true
 
       - name: Generate Checksums
-        run: sha256sum eth-watchtower-* > checksums.txt
+        run: sha256sum evm-watchtower-* > checksums.txt
 
       - name: Publish Release
         uses: softprops/action-gh-release@v1
         with:
           files: |
-            eth-watchtower-*
+            evm-watchtower-*
             checksums.txt

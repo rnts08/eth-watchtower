@@ -1,8 +1,8 @@
 # ETH Watchtower
 
-![CI Status](https://github.com/rnts08/eth-watcher/actions/workflows/ci.yml/badge.svg) ![Docker Build](https://github.com/rnts08/eth-watcher/actions/workflows/docker.yml/badge.svg) [![Go Report Card](https://goreportcard.com/badge/github.com/rnts08/eth-watcher)](https://goreportcard.com/report/github.com/rnts08/eth-watcher)
+![CI Status](https://github.com/rnts08/evm-watcher/actions/workflows/ci.yml/badge.svg) ![Docker Build](https://github.com/rnts08/evm-watcher/actions/workflows/docker.yml/badge.svg) [![Go Report Card](https://goreportcard.com/badge/github.com/rnts08/evm-watcher)](https://goreportcard.com/report/github.com/rnts08/evm-watcher)
 
-[Website on GitHub](https://rnts08.github.io/eth-watchtower/)
+[Website on GitHub](https://rnts08.github.io/evm-watchtower/)
 [Direct link](https://ethwatchtower.xyz)
 
 ETH Watchtower is a real-time Ethereum event monitoring tool written in Go. It connects to an Ethereum RPC node via WebSocket to detect and analyze various on-chain activities, including contract deployments, token mints, liquidity creation, and DEX trades.
@@ -44,8 +44,8 @@ Every new contract bytecode is disassembled and scanned against a library of heu
 Clone the repository and build the executable:
 
 ```bash
-git clone https://github.com/rnts08/eth-watchtower.git
-cd eth-watchtower
+git clone https://github.com/rnts08/evm-watchtower.git
+cd evm-watchtower
 make build
 ```
 
@@ -54,7 +54,7 @@ make build
 Start the watcher by providing the path to your configuration file:
 
 ```bash
-./eth-watchtower -config config.json
+./evm-watchtower -config config.json
 ```
 
 ### Command Line Flags
@@ -70,9 +70,9 @@ The `config.json` file supports the following sections:
 |---------|-------|------|---------|-------------|
 | `rpc` | `url` | string | — | RPC endpoint URL (WebSocket or HTTPS); `rpc` is an array of endpoints for failover |
 | `rpc` | `apiKey` | string | `""` | Optional API key appended as query parameter |
-| `output` | | string | `"eth-watchtower.jsonl"` | Path to the JSON Lines output file |
-| `log` | | string | `"eth-watchtower.log"` | Path to the log file |
-| `db_path` | | string | `"eth-watch.db"` | Path to the BoltDB persistence database |
+| `output` | | string | `"evm-watchtower.jsonl"` | Path to the JSON Lines output file |
+| `log` | | string | `"evm-watchtower.log"` | Path to the log file |
+| `db_path` | | string | `"evm-watch.db"` | Path to the BoltDB persistence database |
 | `whale_threshold` | | string | — | Minimum transfer value to flag as whale (in wei) |
 | `concurrency` | | int | `20` | Max concurrent RPC calls and analysis jobs |
 | `analyzer_pool_size` | | int | `20` | Analyzer goroutine pool size (defaults to `concurrency`) |
@@ -121,7 +121,7 @@ You can also run ETH Watchtower using Docker.
 ### Building the Image
 
 ```bash
-docker build -t eth-watchtower .
+docker build -t evm-watchtower .
 ```
 
 ### Running the Container
@@ -132,8 +132,8 @@ Mount your `config.json` into the container:
 docker run -d \
   -v $(pwd)/config.json:/app/config.json \
   -p 2112:2112 \
-  --name eth-watchtower \
-  eth-watchtower
+  --name evm-watchtower \
+  evm-watchtower
 ```
 
 ## Testing
@@ -156,7 +156,7 @@ go test -race -v .
 
 ### Events
 
-Detected events are written to the configured output file (e.g., `eth-watch-events.jsonl`) in JSON Lines format.
+Detected events are written to the configured output file (e.g., `evm-watch-events.jsonl`) in JSON Lines format.
 
 Example:
 
@@ -170,13 +170,13 @@ Prometheus metrics are exposed at `http://localhost:2112/metrics` (or the config
 
 Key metrics include:
 
-- `eth_watcher_contracts_discovered_total`: Total number of new contracts discovered.
-- `eth_watcher_mints_detected_total`: Total number of mints detected.
-- `eth_watcher_trades_detected_total`: Total number of trades detected.
-- `eth_watcher_flashloans_detected_total`: Total number of flashloans detected.
-- `eth_watcher_rpc_latency_seconds`: RPC connection latency.
-- `eth_watcher_active_subscriptions`: Current number of active WebSocket subscriptions.
-- `eth_watcher_code_analysis_flags_total`: Total number of times a specific code analysis flag has been detected.
+- `evm_watcher_contracts_discovered_total`: Total number of new contracts discovered.
+- `evm_watcher_mints_detected_total`: Total number of mints detected.
+- `evm_watcher_trades_detected_total`: Total number of trades detected.
+- `evm_watcher_flashloans_detected_total`: Total number of flashloans detected.
+- `evm_watcher_rpc_latency_seconds`: RPC connection latency.
+- `evm_watcher_active_subscriptions`: Current number of active WebSocket subscriptions.
+- `evm_watcher_code_analysis_flags_total`: Total number of times a specific code analysis flag has been detected.
 
 ### Visualization
 

@@ -5,9 +5,9 @@
     {"url": "wss://0xrpc.io/eth", "apiKey": ""},
     {"url": "https://rpc.mevblocker.io", "apiKey": ""}
   ],
-  "log": "eth-watchtower.log",
-  "output": "eth-watchtower.jsonl",
-  "db_path": "eth-watchtower.db",
+  "log": "evm-watchtower.log",
+  "output": "evm-watchtower.jsonl",
+  "db_path": "evm-watchtower.db",
   "whale_threshold": "1000000000000000000000",
   "concurrency": 20,
   "events": {
@@ -338,19 +338,5 @@
       "risk_weight": 1.6,
       "description": "Aave DAO governance contract"
     }
-  ],
-  "monitor": {
-    "dashboard_enabled": true,
-    "program_path": "./eth-watchtower",
-    "restart_on_exit": true,
-    "max_restarts_per_hour": 20,
-    "health_check_interval_seconds": 10,
-    "process_timeout_seconds": 300,
-    "output": {
-      "log_file": "./logs/daemon.log",
-      "jsonl_file": "./data/events.jsonl",
-      "pretty_print": false,
-      "stdout_enabled": true
-    }
-  }
+  ]
 }

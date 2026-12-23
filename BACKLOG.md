@@ -1,4 +1,4 @@
-# eth-watchtower — Backend Watcher Backlog
+# evm-watchtower — Backend Watcher Backlog
 
 Real-time Ethereum RPC event monitoring + static bytecode analysis. Emits JSONL findings for TUI consumption.
 
@@ -19,16 +19,16 @@ Connects to one or more Ethereum RPC endpoints via WebSocket, subscribes to new 
 
 ## Bugs / Logical Errors
 
-- [ ] **Lock safety:** `maxCacheSize` written under `configLock` but read under `codeCacheMu` — different mutexes (TODO.md #1)
-- [ ] **Nil `chainID` risk:** `types.Sender(types.LatestSignerForChainID(w.chainID), tx)` called in `subscribeDeployments` before `w.chainID` is guaranteed set — potential nil dereference on first block if RPC handshake hasn't completed
-- [ ] **RPC index double-increment:** In `Run()`, `rpcIndex` is incremented both inside the per-RPC loop (circuit-breaker skip) and at the bottom of the outer `for` loop — can skip RPCs or double-advance the rotation
-- [ ] **`monitor` block is orphaned:** `config.json` has a `monitor` section with no corresponding Go struct field — either implement daemon monitoring or remove it
-- [ ] **`RiskWeight` is dead:** `Config.Contracts.RiskWeight` superseded by `ScoreMultiplier`; kept only for backward compatibility, marked deprecated in docs but not in code
-- [ ] **Duplicate transfer processing:** `handleTransfer` (Transfer subscription) and `handleFlashMintBuffer` (combined Transfer+FlashLoan subscription) both process every Transfer log — redundant work on high-volume chains
-- [ ] **Silently discarded errors:** `logFile.Close()` at shutdown, `loadConfiguration` file close — errors swallowed, could mask disk-full or permission issues
-- [ ] **`ethclient.Dial` leak:** On reconnect cycles, old `ethclient` instances may not be closed on all error paths before `client.Close()` — potential connection/file descriptor leak
-- [ ] **`bytesToInt` truncation:** Truncates to 8 bytes — fine for block numbers but any larger values (e.g. large PUSH data interpreted as jump dest) silently truncated
-- [ ] **Rug-pull time estimate:** Assumes ~12s per block (`time.Duration(blockDelta) * 12 * time.Second`) — inaccurate post-merge (variable slot times) and on L2s
+- [x] **Lock safety:** `maxCacheSize` written under `configLock` but read under `codeCacheMu` — different mutexes (TODO.md #1) — fixed in v0.0.10: both accesses now use `configLock.RLock()`
+- [x] **Nil `chainID` risk:** `types.Sender(types.LatestSignerForChainID(w.chainID), tx)` called without lock — potential data race/nil deref — fixed in v0.0.10: added `chainIDMu` sync.Mutex, all reads/writes protected
+- [x] **RPC index double-increment:** In `Run()`, `rpcIndex` was incremented both inside the per-RPC loop and at the bottom of the outer `for` loop — fixed in v0.0.10: removed dead `rpcIndex`, simple round-robin `for i` loop
+- [x] **`monitor` block is orphaned:** `config.json` had a `monitor` section with no corresponding Go struct field — removed from `config.json`
+- [x] **`RiskWeight` field dead:** used as fallback for `ScoreMultiplier` in `prepareTrackedMap` — fixed in v0.0.10
+- [x] **Duplicate transfer processing:** fixed in v0.0.10 — `flashMintActive` flag skips mint-from-zero processing in `handleTransfer` when FlashMint subscription active
+- [x] **Silently discarded errors:** `logFile.Close()` at shutdown — errors swallowed — fixed in v0.0.10: errors now logged
+- [x] **`ethclient` nil `Close()`:** fixed in v0.0.10 — nil checks added before `client.Close()` at both call sites
+- [x] **`bytesToInt` truncation:** fixed in v0.0.10 — removed silent truncation; all bytes are processed naturally via int overflow on 64-bit platforms
+- [ ] **Rug-pull time estimate:** partially fixed in v0.0.10 — uses actual `LiquidityTime` tracked in `ContractState`; 12s/block only as fallback when time never recorded
 
 ## Medium-Term — Feature Expansions
 

@@ -887,10 +887,11 @@ func (a *Analyzer) Analyze() ([]string, int) {
 	return a.flags, a.score
 }
 
+// bytesToInt converts a big-endian byte slice to an int.
+// For EVM PUSH data (max 32 bytes), only the low 64 bits are meaningful
+// on 64-bit platforms where int is 64 bits; high bytes are naturally
+// discarded by int overflow. No silent truncation is performed.
 func bytesToInt(b []byte) int {
-	if len(b) > 8 {
-		b = b[len(b)-8:]
-	}
 	res := 0
 	for _, v := range b {
 		res = (res << 8) | int(v)

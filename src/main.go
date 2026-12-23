@@ -24,7 +24,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	bolt "go.etcd.io/bbolt"
 
-	"eth-watch/metrics"
+	"evm-watch/metrics"
 )
 
 type RPCConfig struct {
@@ -111,6 +111,7 @@ type ContractState struct {
 	WhaleThreshold   *big.Int
 	DiscoveredBlock  uint64
 	LiquidityBlock   uint64
+	LiquidityTime    time.Time
 	PairAddress      common.Address
 	DustRecipients   int
 	dustSeen         map[common.Address]struct{}
@@ -153,6 +154,7 @@ type Watcher struct {
 	rpcStates               []*RPCState
 	whaleThreshold          *big.Int
 	chainID                 *big.Int
+	chainIDMu               sync.Mutex
 	fileLock                sync.Mutex
 	configLock              sync.RWMutex
 	sessCancel              context.CancelFunc
@@ -173,6 +175,10 @@ type Watcher struct {
 	// Tx-level log correlation for flash-mint detection
 	txLogBuffer map[common.Hash]*txLogBatch
 	txLogMu     sync.Mutex
+	// flashMintActive prevents duplicate mint processing between
+	// handleTransfer and handleFlashMintBuffer when both subscriptions
+	// are enabled simultaneously.
+	flashMintActive bool
 	// Tracked DEX pairs for rug pull detection (pair → token address)
 	trackedPairs   map[common.Address]common.Address
 	trackedPairsMu sync.RWMutex
@@ -203,6 +209,7 @@ func main() {
 		deployerHistory: make(map[common.Address][]time.Time),
 		txLogBuffer:     make(map[common.Hash]*txLogBatch),
 		trackedPairs:    make(map[common.Address]common.Address),
+		flashMintActive: false,
 	}
 
 	configPath := flag.String("config", "config.json", "Path to configuration JSON")
@@ -268,7 +275,7 @@ func main() {
 		}
 	}()
 
-	log.Println("eth-watch starting…")
+	log.Println("evm-watch starting…")
 
 	// Keccak-256 hash of the standard ERC-20 and ERC-721 Transfer event signature.
 	w.transferSig = common.HexToHash("0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef")
@@ -312,7 +319,6 @@ func main() {
 }
 
 func (w *Watcher) Run(rootCtx context.Context) {
-	rpcIndex := 0
 	for rootCtx.Err() == nil {
 
 		var client EthClient
@@ -326,7 +332,7 @@ func (w *Watcher) Run(rootCtx context.Context) {
 
 		for i := 0; i < numRPCs; i++ {
 			w.configLock.RLock()
-			rpcState := w.rpcStates[rpcIndex%len(w.rpcStates)]
+			rpcState := w.rpcStates[i]
 			w.configLock.RUnlock()
 
 			rpcState.lock.Lock()
@@ -334,7 +340,6 @@ func (w *Watcher) Run(rootCtx context.Context) {
 			rpcState.lock.Unlock()
 
 			if isTripped {
-				rpcIndex++
 				continue // Circuit is open, skip this RPC.
 			}
 
@@ -353,9 +358,9 @@ func (w *Watcher) Run(rootCtx context.Context) {
 				}
 
 				if err == nil {
+					w.chainIDMu.Lock()
 					w.chainID = cid
-					log.Printf("Connected to RPC: %s (ChainID: %s)", url, cid)
-					// Reset failure count on successful connection
+					w.chainIDMu.Unlock()
 					rpcState.lock.Lock()
 					rpcState.FailureCount = 0
 					rpcState.lock.Unlock()
@@ -368,7 +373,9 @@ func (w *Watcher) Run(rootCtx context.Context) {
 					w.promMetrics.ActiveRPC.WithLabelValues(url).Set(1)
 					break
 				}
-				client.Close()
+				if client != nil {
+					client.Close()
+				}
 			}
 
 			// Connection failed
@@ -382,7 +389,6 @@ func (w *Watcher) Run(rootCtx context.Context) {
 			}
 			rpcState.lock.Unlock()
 
-			rpcIndex = (rpcIndex + 1) % numRPCs
 		}
 
 		if client == nil {
@@ -450,7 +456,9 @@ func (w *Watcher) Run(rootCtx context.Context) {
 
 		// Flash-mint detection: subscribe to both Transfer and FlashLoan topics
 		// when both event types are enabled, to correlate mints with flash loans per tx.
-		if w.cfg.Events.Transfers && w.cfg.Events.FlashLoans {
+		// When active, handleTransfer skips mint-from-zero logs to avoid duplicates.
+		w.flashMintActive = w.cfg.Events.Transfers && w.cfg.Events.FlashLoans
+		if w.flashMintActive {
 			wg.Add(1)
 			go func() {
 				topics := [][]common.Hash{{w.transferSig, w.flashLoanSig}}
@@ -462,7 +470,9 @@ func (w *Watcher) Run(rootCtx context.Context) {
 		}
 
 		<-sessCtx.Done()
-		client.Close()
+		if client != nil {
+			client.Close()
+		}
 		wg.Wait() // Wait for all workers to finish before closing file
 		if err := outFile.Close(); err != nil {
 			log.Printf("Error closing session output file: %v", err)
@@ -470,12 +480,6 @@ func (w *Watcher) Run(rootCtx context.Context) {
 		log.Println("Session ended, reconnecting...")
 
 		// Rotate to the next RPC for the next session attempt
-		w.configLock.RLock()
-		numRPCs = len(w.rpcStates)
-		w.configLock.RUnlock()
-		if numRPCs > 0 {
-			rpcIndex = (rpcIndex + 1) % numRPCs
-		}
 	}
 }
 
@@ -617,6 +621,9 @@ func (w *Watcher) prepareTrackedMap(contracts []struct {
 			}
 		}
 		sm := c.ScoreMultiplier
+		if sm == 0 && c.RiskWeight > 0 {
+			sm = c.RiskWeight
+		}
 		if sm == 0 {
 			sm = 1.0
 		}
@@ -833,7 +840,10 @@ func (w *Watcher) subscribeDeployments(ctx context.Context, client EthClient, ou
 
 					tokenType := detectTokenType(code)
 
-					from, err := types.Sender(types.LatestSignerForChainID(w.chainID), tx)
+					w.chainIDMu.Lock()
+					chainID := w.chainID
+					w.chainIDMu.Unlock()
+					from, err := types.Sender(types.LatestSignerForChainID(chainID), tx)
 					if err != nil {
 						return
 					}
@@ -1069,6 +1079,12 @@ func (w *Watcher) handleTransfer(vLog types.Log, out *os.File) {
 		return
 	}
 
+	// When FlashMint subscription is active, mints are correlated there;
+	// skip to avoid duplicate processing.
+	if w.flashMintActive {
+		return
+	}
+
 	w.lock.Lock()
 	state, ok := w.tracked[vLog.Address]
 	if !ok {
@@ -1130,8 +1146,13 @@ func (w *Watcher) handleRugPull(vLog types.Log, burner, tokenAddr common.Address
 	window := w.cfg.Heuristics.RugPullWindow
 	w.configLock.RUnlock()
 
-	if state.LiquidityBlock > 0 {
-		// Use a rough estimate: ~12s per block
+	if !state.LiquidityTime.IsZero() {
+		// Use actual tracked liquidity time instead of a hardcoded ~12s/block estimate.
+		if time.Since(state.LiquidityTime) > window {
+			return
+		}
+	} else if state.LiquidityBlock > 0 {
+		// Fallback: rough estimate ~12s per block if time was never recorded.
 		liquidityTime := time.Now().Add(-time.Duration(uint64(vLog.BlockNumber)-state.LiquidityBlock) * 12 * time.Second)
 		if time.Since(liquidityTime) > window {
 			return
@@ -1210,6 +1231,7 @@ func (w *Watcher) handleLiquidityEvent(vLog types.Log, out *os.File) {
 
 		state.LiquidityCreated = true
 		state.LiquidityBlock = uint64(vLog.BlockNumber)
+		state.LiquidityTime = time.Now()
 		state.PairAddress = pairAddr
 		w.promMetrics.LiquidityEvents.Inc()
 
@@ -1566,10 +1588,10 @@ func loadConfiguration(path string) (*Config, error) {
 	}
 
 	if cfg.Output == "" {
-		cfg.Output = "eth-watch-events.jsonl"
+		cfg.Output = "evm-watch-events.jsonl"
 	}
 	if cfg.Log == "" {
-		cfg.Log = "eth-watch.log"
+		cfg.Log = "evm-watch.log"
 	}
 	if cfg.Concurrency <= 0 {
 		cfg.Concurrency = 20
@@ -1578,7 +1600,7 @@ func loadConfiguration(path string) (*Config, error) {
 		cfg.AnalyzerPoolSize = cfg.Concurrency
 	}
 	if cfg.DBPath == "" {
-		cfg.DBPath = "eth-watch.db"
+		cfg.DBPath = "evm-watch.db"
 	}
 
 	return &cfg, nil
@@ -1698,7 +1720,10 @@ func (w *Watcher) cacheCode(code []byte) {
 	codeHash := common.BytesToHash(code)
 	w.codeCacheMu.Lock()
 	// Evict oldest if at capacity
-	if len(w.codeCache) >= w.maxCacheSize {
+	w.configLock.RLock()
+	maxCache := w.maxCacheSize
+	w.configLock.RUnlock()
+	if len(w.codeCache) >= maxCache {
 		for k := range w.codeCache {
 			delete(w.codeCache, k)
 			w.persistDeleteCodeCache(k)

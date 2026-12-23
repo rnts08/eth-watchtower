@@ -26,7 +26,7 @@ jobs:
         run: make build-all
 
       - name: Generate Checksums
-        run: sha256sum eth-watchtower-linux-amd64 eth-watchtower-windows-amd64.exe eth-watchtower-darwin-amd64 eth-watchtower-darwin-arm64 > checksums.txt
+        run: sha256sum evm-watchtower-linux-amd64 evm-watchtower-windows-amd64.exe evm-watchtower-darwin-amd64 evm-watchtower-darwin-arm64 > checksums.txt
 
       - name: Import GPG key
         uses: crazy-max/ghaction-import-gpg@v6
@@ -41,10 +41,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            eth-watchtower-linux-amd64
-            eth-watchtower-windows-amd64.exe
-            eth-watchtower-darwin-amd64
-            eth-watchtower-darwin-arm64
+            evm-watchtower-linux-amd64
+            evm-watchtower-windows-amd64.exe
+            evm-watchtower-darwin-amd64
+            evm-watchtower-darwin-arm64
             checksums.txt
             checksums.txt.asc
           generate_release_notes: true

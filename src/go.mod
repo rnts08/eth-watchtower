@@ -1,4 +1,4 @@
-module eth-watch
+module evm-watch
 
 go 1.24.0
 

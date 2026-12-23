@@ -22,7 +22,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
-	"eth-watch/metrics"
+	"evm-watch/metrics"
 )
 
 func TestDetectTokenType(t *testing.T) {
@@ -54,7 +54,7 @@ func BenchmarkWatcher_HandleTransfer(b *testing.B) {
 	log.SetOutput(io.Discard)
 
 	// Setup temporary output file
-	tmpFile, err := os.CreateTemp("", "eth-watch-bench-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-bench-*.jsonl")
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func BenchmarkWatcher_HandleTransfer(b *testing.B) {
 
 func TestWatcher_LargeApprovalFlag(t *testing.T) {
 	// Setup temporary output file
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-approval-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-approval-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestWatcher_LargeApprovalFlag(t *testing.T) {
 
 func TestWatcher_InfiniteApprovalFlag(t *testing.T) {
 	// Setup temporary output file
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-inf-approval-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-inf-approval-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestWatcher_ActiveSubscriptionsMetric(t *testing.T) {
 
 func TestWatcher_ReloadConfig(t *testing.T) {
 	// Setup temp config file
-	tmpFile, err := os.CreateTemp("", "eth-watch-config-*.json")
+	tmpFile, err := os.CreateTemp("", "evm-watch-config-*.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +442,7 @@ func TestWatcher_RPCStalledMetric(t *testing.T) {
 
 func TestWatcher_WhaleTransferFlag(t *testing.T) {
 	// Setup temporary output file
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-whale-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-whale-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -579,7 +579,7 @@ func (m *MockSubscription) Err() <-chan error {
 
 func TestWatcher_Run_RPCRotation(t *testing.T) {
 	// Setup temporary output file
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -674,7 +674,7 @@ func TestWatcher_Run_RPCRotation(t *testing.T) {
 
 func TestWatcher_HandleOwnershipTransfer(t *testing.T) {
 	// Setup temporary output file
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-ownership-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-ownership-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -854,7 +854,7 @@ func TestWatcher_HighFrequencyDeployer(t *testing.T) {
 	log.SetOutput(io.Discard)
 
 	// Setup temporary output file
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-hfd-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-hfd-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -973,7 +973,7 @@ func TestWatcher_HighFrequencyDeployer(t *testing.T) {
 	wg.Add(1)
 
 	// Use a temp file to capture output
-	tmpOutFile, err := os.CreateTemp("", "eth-watch-hfd-*.jsonl")
+	tmpOutFile, err := os.CreateTemp("", "evm-watch-hfd-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1073,7 +1073,7 @@ func TestWatcher_FlashMintDetection(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			tmpFile, err := os.CreateTemp("", "eth-watch-test-flashmint-*.jsonl")
+			tmpFile, err := os.CreateTemp("", "evm-watch-test-flashmint-*.jsonl")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1203,7 +1203,7 @@ func TestWatcher_FlashMintDetection(t *testing.T) {
 }
 
 func TestWatcher_EventOverride(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-event-override-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-event-override-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1253,7 +1253,7 @@ func TestWatcher_EventOverride(t *testing.T) {
 }
 
 func TestWatcher_EventOverride_AllowsUnlisted(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-event-allow-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-event-allow-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1306,7 +1306,7 @@ func TestWatcher_EventOverride_AllowsUnlisted(t *testing.T) {
 }
 
 func TestWatcher_ScoreMultiplier(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-score-mul-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-score-mul-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1364,7 +1364,7 @@ func TestWatcher_ScoreMultiplier(t *testing.T) {
 }
 
 func TestWatcher_MaxRiskScore(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-max-risk-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-max-risk-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1424,7 +1424,7 @@ func TestWatcher_FlashMintDetection_NoMatch(t *testing.T) {
 	transferSig := common.HexToHash("0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef")
 	flashLoanSig := common.HexToHash("0x631042c832b07452973831137f2d73e395028b44b250dedc5abb0ee766e168ac")
 
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-flashmint-nomatch-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-flashmint-nomatch-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1471,7 +1471,7 @@ func TestWatcher_FlashMintDetection_NoMatch(t *testing.T) {
 }
 
 func TestWatcher_Persistence(t *testing.T) {
-	dbFile, err := os.CreateTemp("", "eth-watch-test-persist-*.db")
+	dbFile, err := os.CreateTemp("", "evm-watch-test-persist-*.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1554,7 +1554,7 @@ var uniswapV2PairCreated = common.HexToHash("0x0d3648bd0f6ba80134a33ba9275ac585d
 var uniswapV2Swap = common.HexToHash("0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822")
 
 func TestWatcher_HandleLiquidityEvent(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-liq-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-liq-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1616,7 +1616,7 @@ func TestWatcher_HandleLiquidityEvent(t *testing.T) {
 }
 
 func TestWatcher_HandleLiquidityEvent_SkipDuplicate(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-liq-skip-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-liq-skip-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1666,7 +1666,7 @@ func TestWatcher_HandleLiquidityEvent_SkipDuplicate(t *testing.T) {
 }
 
 func TestWatcher_HandleTradeEvent(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-trade-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-trade-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1718,7 +1718,7 @@ func TestWatcher_HandleTradeEvent(t *testing.T) {
 }
 
 func TestWatcher_HandleTradeEvent_SkipDuplicate(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-trade-skip-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-trade-skip-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1767,7 +1767,7 @@ func TestWatcher_HandleTradeEvent_SkipDuplicate(t *testing.T) {
 }
 
 func TestWatcher_HandleFlashLoan_Tracked(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-fl-tracked-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-fl-tracked-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1830,7 +1830,7 @@ func TestWatcher_HandleFlashLoan_Tracked(t *testing.T) {
 }
 
 func TestWatcher_HandleFlashLoan_Untracked(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-fl-untracked-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-fl-untracked-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1886,7 +1886,7 @@ func TestWatcher_HandleFlashLoan_Untracked(t *testing.T) {
 }
 
 func TestWatcher_HandleRugPull(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-rugpull-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-rugpull-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1964,7 +1964,7 @@ func TestWatcher_HandleRugPull(t *testing.T) {
 }
 
 func TestWatcher_HandleRugPull_WrongBurner(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-rugpull-wrong-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-rugpull-wrong-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2055,7 +2055,7 @@ func TestDetectTokenType_Empty(t *testing.T) {
 }
 
 func TestWatcher_MintToDeployer(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-mint2dep-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-mint2dep-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2111,7 +2111,7 @@ func TestWatcher_MintToDeployer(t *testing.T) {
 }
 
 func TestWatcher_MultipleMints(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-multimint-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-multimint-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2164,7 +2164,7 @@ func TestWatcher_MultipleMints(t *testing.T) {
 }
 
 func TestWatcher_EarlyBuyDetection(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-earlybuy-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-earlybuy-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2257,7 +2257,7 @@ func TestWatcher_EarlyBuyDetection(t *testing.T) {
 }
 
 func TestWatcher_EarlyBuyDetection_OutsideWindow(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-earlybuy-out-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-earlybuy-out-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2340,7 +2340,7 @@ func TestWatcher_EarlyBuyDetection_OutsideWindow(t *testing.T) {
 }
 
 func TestWatcher_DustDistribution(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "eth-watch-test-dust-*.jsonl")
+	tmpFile, err := os.CreateTemp("", "evm-watch-test-dust-*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
