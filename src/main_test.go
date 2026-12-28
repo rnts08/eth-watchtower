@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
-	"sync/atomic"
 	"errors"
 	"io"
 	"log"
@@ -13,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -878,25 +878,25 @@ func TestWatcher_HighFrequencyDeployer(t *testing.T) {
 			Concurrency:      1,
 			AnalyzerPoolSize: 1,
 			Heuristics: struct {
-				HeuristicScores          map[string]int `json:"heuristic_scores,omitempty"`
-				MaxRPCFailures           int           `json:"max_rpc_failures,omitempty"`
-				RPCTripDuration          time.Duration `json:"rpc_trip_duration,omitempty"`
-				MaxCodeCacheSize         int           `json:"max_code_cache_size,omitempty"`
-				HighFrequencyThreshold   int           `json:"high_frequency_threshold,omitempty"`
-				HighFrequencyScore       int           `json:"high_frequency_score,omitempty"`
-				NewContractBaseScore     int           `json:"new_contract_base_score,omitempty"`
-				MaxRiskScore             int           `json:"max_risk_score,omitempty"`
-				RPCWatchdogInterval      time.Duration `json:"rpc_watchdog_interval,omitempty"`
-				RPCStalledThreshold      time.Duration `json:"rpc_stalled_threshold,omitempty"`
-				FlashMintScore           int           `json:"flash_mint_score,omitempty"`
-				HighFrequencyWindow      time.Duration `json:"high_frequency_window,omitempty"`
-				EventScores              map[string]int `json:"event_scores,omitempty"`
-				RugPullWindow            time.Duration `json:"rug_pull_window,omitempty"`
-				SnipeWindowBlocks        int           `json:"snipe_window_blocks,omitempty"`
-				DustThreshold            int           `json:"dust_threshold,omitempty"`
-				DustRecipientSoft        int           `json:"dust_recipient_soft,omitempty"`
-				Enable                   []string      `json:"enable"`
-				Disable                  []string      `json:"disable"`
+				HeuristicScores        map[string]int `json:"heuristic_scores,omitempty"`
+				MaxRPCFailures         int            `json:"max_rpc_failures,omitempty"`
+				RPCTripDuration        time.Duration  `json:"rpc_trip_duration,omitempty"`
+				MaxCodeCacheSize       int            `json:"max_code_cache_size,omitempty"`
+				HighFrequencyThreshold int            `json:"high_frequency_threshold,omitempty"`
+				HighFrequencyScore     int            `json:"high_frequency_score,omitempty"`
+				NewContractBaseScore   int            `json:"new_contract_base_score,omitempty"`
+				MaxRiskScore           int            `json:"max_risk_score,omitempty"`
+				RPCWatchdogInterval    time.Duration  `json:"rpc_watchdog_interval,omitempty"`
+				RPCStalledThreshold    time.Duration  `json:"rpc_stalled_threshold,omitempty"`
+				FlashMintScore         int            `json:"flash_mint_score,omitempty"`
+				HighFrequencyWindow    time.Duration  `json:"high_frequency_window,omitempty"`
+				EventScores            map[string]int `json:"event_scores,omitempty"`
+				RugPullWindow          time.Duration  `json:"rug_pull_window,omitempty"`
+				SnipeWindowBlocks      int            `json:"snipe_window_blocks,omitempty"`
+				DustThreshold          int            `json:"dust_threshold,omitempty"`
+				DustRecipientSoft      int            `json:"dust_recipient_soft,omitempty"`
+				Enable                 []string       `json:"enable"`
+				Disable                []string       `json:"disable"`
 			}{
 				HighFrequencyThreshold: 4,
 				HighFrequencyScore:     50,
@@ -925,7 +925,7 @@ func TestWatcher_HighFrequencyDeployer(t *testing.T) {
 	// Mock Client
 	headersChan := make(chan *types.Header)
 	mockSub := &MockSubscription{errChan: make(chan error)}
-	var txCounter atomic.Int64 // To cycle through contract addresses and provide unique nonces
+	var txCounter atomic.Int64                   // To cycle through contract addresses and provide unique nonces
 	txHashCounter := make(map[common.Hash]int64) // Lock in txCounter value per tx hash
 	var txHashMu sync.Mutex
 	mockClient := &MockEthClient{
@@ -1088,25 +1088,25 @@ func TestWatcher_FlashMintDetection(t *testing.T) {
 			w := &Watcher{
 				cfg: Config{
 					Heuristics: struct {
-						HeuristicScores          map[string]int `json:"heuristic_scores,omitempty"`
-						MaxRPCFailures           int           `json:"max_rpc_failures,omitempty"`
-						RPCTripDuration          time.Duration `json:"rpc_trip_duration,omitempty"`
-						MaxCodeCacheSize         int           `json:"max_code_cache_size,omitempty"`
-						HighFrequencyThreshold   int           `json:"high_frequency_threshold,omitempty"`
-						HighFrequencyScore       int           `json:"high_frequency_score,omitempty"`
-						NewContractBaseScore     int           `json:"new_contract_base_score,omitempty"`
-						MaxRiskScore             int           `json:"max_risk_score,omitempty"`
-						RPCWatchdogInterval      time.Duration `json:"rpc_watchdog_interval,omitempty"`
-						RPCStalledThreshold      time.Duration `json:"rpc_stalled_threshold,omitempty"`
-						FlashMintScore           int           `json:"flash_mint_score,omitempty"`
-						HighFrequencyWindow      time.Duration `json:"high_frequency_window,omitempty"`
-						EventScores              map[string]int `json:"event_scores,omitempty"`
-						RugPullWindow            time.Duration `json:"rug_pull_window,omitempty"`
-						SnipeWindowBlocks        int           `json:"snipe_window_blocks,omitempty"`
-						DustThreshold            int           `json:"dust_threshold,omitempty"`
-						DustRecipientSoft        int           `json:"dust_recipient_soft,omitempty"`
-						Enable                   []string      `json:"enable"`
-						Disable                  []string      `json:"disable"`
+						HeuristicScores        map[string]int `json:"heuristic_scores,omitempty"`
+						MaxRPCFailures         int            `json:"max_rpc_failures,omitempty"`
+						RPCTripDuration        time.Duration  `json:"rpc_trip_duration,omitempty"`
+						MaxCodeCacheSize       int            `json:"max_code_cache_size,omitempty"`
+						HighFrequencyThreshold int            `json:"high_frequency_threshold,omitempty"`
+						HighFrequencyScore     int            `json:"high_frequency_score,omitempty"`
+						NewContractBaseScore   int            `json:"new_contract_base_score,omitempty"`
+						MaxRiskScore           int            `json:"max_risk_score,omitempty"`
+						RPCWatchdogInterval    time.Duration  `json:"rpc_watchdog_interval,omitempty"`
+						RPCStalledThreshold    time.Duration  `json:"rpc_stalled_threshold,omitempty"`
+						FlashMintScore         int            `json:"flash_mint_score,omitempty"`
+						HighFrequencyWindow    time.Duration  `json:"high_frequency_window,omitempty"`
+						EventScores            map[string]int `json:"event_scores,omitempty"`
+						RugPullWindow          time.Duration  `json:"rug_pull_window,omitempty"`
+						SnipeWindowBlocks      int            `json:"snipe_window_blocks,omitempty"`
+						DustThreshold          int            `json:"dust_threshold,omitempty"`
+						DustRecipientSoft      int            `json:"dust_recipient_soft,omitempty"`
+						Enable                 []string       `json:"enable"`
+						Disable                []string       `json:"disable"`
 					}{
 						FlashMintScore: 60,
 						EventScores: map[string]int{
@@ -1222,9 +1222,9 @@ func TestWatcher_EventOverride(t *testing.T) {
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
 	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
-		Deployer:      common.Address{},
-		TokenType:     "ERC20",
-		EventOverrides: map[string]bool{"MintDetected": false},
+		Deployer:        common.Address{},
+		TokenType:       "ERC20",
+		EventOverrides:  map[string]bool{"MintDetected": false},
 		ScoreMultiplier: 1.0,
 	}
 
@@ -1272,9 +1272,9 @@ func TestWatcher_EventOverride_AllowsUnlisted(t *testing.T) {
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
 	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
-		Deployer:       common.Address{},
-		TokenType:      "ERC20",
-		EventOverrides: map[string]bool{"MintDetected": false},
+		Deployer:        common.Address{},
+		TokenType:       "ERC20",
+		EventOverrides:  map[string]bool{"MintDetected": false},
 		ScoreMultiplier: 1.0,
 	}
 
@@ -1325,8 +1325,8 @@ func TestWatcher_ScoreMultiplier(t *testing.T) {
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
 	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
-		Deployer:       common.Address{},
-		TokenType:      "ERC20",
+		Deployer:        common.Address{},
+		TokenType:       "ERC20",
 		ScoreMultiplier: 2.0,
 	}
 
@@ -1383,10 +1383,10 @@ func TestWatcher_MaxRiskScore(t *testing.T) {
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
 	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
-		Deployer:       common.Address{},
-		TokenType:      "ERC20",
+		Deployer:        common.Address{},
+		TokenType:       "ERC20",
 		ScoreMultiplier: 10.0,
-		MaxRiskScore:   5,
+		MaxRiskScore:    5,
 	}
 
 	log1 := types.Log{
@@ -1567,9 +1567,9 @@ func TestWatcher_HandleLiquidityEvent(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
-		promMetrics: metrics.NewWatcherMetrics(),
-		dexPairs:    []common.Hash{uniswapV2PairCreated},
+		tracked:      make(map[common.Address]*ContractState),
+		promMetrics:  metrics.NewWatcherMetrics(),
+		dexPairs:     []common.Hash{uniswapV2PairCreated},
 		trackedPairs: make(map[common.Address]common.Address),
 	}
 
@@ -1901,25 +1901,25 @@ func TestWatcher_HandleRugPull(t *testing.T) {
 	w := &Watcher{
 		cfg: Config{
 			Heuristics: struct {
-				HeuristicScores          map[string]int `json:"heuristic_scores,omitempty"`
-				MaxRPCFailures           int           `json:"max_rpc_failures,omitempty"`
-				RPCTripDuration          time.Duration `json:"rpc_trip_duration,omitempty"`
-				MaxCodeCacheSize         int           `json:"max_code_cache_size,omitempty"`
-				HighFrequencyThreshold   int           `json:"high_frequency_threshold,omitempty"`
-				HighFrequencyScore       int           `json:"high_frequency_score,omitempty"`
-				NewContractBaseScore     int           `json:"new_contract_base_score,omitempty"`
-				MaxRiskScore             int           `json:"max_risk_score,omitempty"`
-				RPCWatchdogInterval      time.Duration `json:"rpc_watchdog_interval,omitempty"`
-				RPCStalledThreshold      time.Duration `json:"rpc_stalled_threshold,omitempty"`
-				FlashMintScore           int           `json:"flash_mint_score,omitempty"`
-				HighFrequencyWindow      time.Duration `json:"high_frequency_window,omitempty"`
-				EventScores              map[string]int `json:"event_scores,omitempty"`
-				RugPullWindow            time.Duration `json:"rug_pull_window,omitempty"`
-				SnipeWindowBlocks        int           `json:"snipe_window_blocks,omitempty"`
-				DustThreshold            int           `json:"dust_threshold,omitempty"`
-				DustRecipientSoft        int           `json:"dust_recipient_soft,omitempty"`
-				Enable                   []string      `json:"enable"`
-				Disable                  []string      `json:"disable"`
+				HeuristicScores        map[string]int `json:"heuristic_scores,omitempty"`
+				MaxRPCFailures         int            `json:"max_rpc_failures,omitempty"`
+				RPCTripDuration        time.Duration  `json:"rpc_trip_duration,omitempty"`
+				MaxCodeCacheSize       int            `json:"max_code_cache_size,omitempty"`
+				HighFrequencyThreshold int            `json:"high_frequency_threshold,omitempty"`
+				HighFrequencyScore     int            `json:"high_frequency_score,omitempty"`
+				NewContractBaseScore   int            `json:"new_contract_base_score,omitempty"`
+				MaxRiskScore           int            `json:"max_risk_score,omitempty"`
+				RPCWatchdogInterval    time.Duration  `json:"rpc_watchdog_interval,omitempty"`
+				RPCStalledThreshold    time.Duration  `json:"rpc_stalled_threshold,omitempty"`
+				FlashMintScore         int            `json:"flash_mint_score,omitempty"`
+				HighFrequencyWindow    time.Duration  `json:"high_frequency_window,omitempty"`
+				EventScores            map[string]int `json:"event_scores,omitempty"`
+				RugPullWindow          time.Duration  `json:"rug_pull_window,omitempty"`
+				SnipeWindowBlocks      int            `json:"snipe_window_blocks,omitempty"`
+				DustThreshold          int            `json:"dust_threshold,omitempty"`
+				DustRecipientSoft      int            `json:"dust_recipient_soft,omitempty"`
+				Enable                 []string       `json:"enable"`
+				Disable                []string       `json:"disable"`
 			}{
 				MaxRiskScore: 999,
 				EventScores: map[string]int{
@@ -2179,25 +2179,25 @@ func TestWatcher_EarlyBuyDetection(t *testing.T) {
 	w := &Watcher{
 		cfg: Config{
 			Heuristics: struct {
-				HeuristicScores          map[string]int `json:"heuristic_scores,omitempty"`
-				MaxRPCFailures           int           `json:"max_rpc_failures,omitempty"`
-				RPCTripDuration          time.Duration `json:"rpc_trip_duration,omitempty"`
-				MaxCodeCacheSize         int           `json:"max_code_cache_size,omitempty"`
-				HighFrequencyThreshold   int           `json:"high_frequency_threshold,omitempty"`
-				HighFrequencyScore       int           `json:"high_frequency_score,omitempty"`
-				NewContractBaseScore     int           `json:"new_contract_base_score,omitempty"`
-				MaxRiskScore             int           `json:"max_risk_score,omitempty"`
-				RPCWatchdogInterval      time.Duration `json:"rpc_watchdog_interval,omitempty"`
-				RPCStalledThreshold      time.Duration `json:"rpc_stalled_threshold,omitempty"`
-				FlashMintScore           int           `json:"flash_mint_score,omitempty"`
-				HighFrequencyWindow      time.Duration `json:"high_frequency_window,omitempty"`
-				EventScores              map[string]int `json:"event_scores,omitempty"`
-				RugPullWindow            time.Duration `json:"rug_pull_window,omitempty"`
-				SnipeWindowBlocks        int           `json:"snipe_window_blocks,omitempty"`
-				DustThreshold            int           `json:"dust_threshold,omitempty"`
-				DustRecipientSoft        int           `json:"dust_recipient_soft,omitempty"`
-				Enable                   []string      `json:"enable"`
-				Disable                  []string      `json:"disable"`
+				HeuristicScores        map[string]int `json:"heuristic_scores,omitempty"`
+				MaxRPCFailures         int            `json:"max_rpc_failures,omitempty"`
+				RPCTripDuration        time.Duration  `json:"rpc_trip_duration,omitempty"`
+				MaxCodeCacheSize       int            `json:"max_code_cache_size,omitempty"`
+				HighFrequencyThreshold int            `json:"high_frequency_threshold,omitempty"`
+				HighFrequencyScore     int            `json:"high_frequency_score,omitempty"`
+				NewContractBaseScore   int            `json:"new_contract_base_score,omitempty"`
+				MaxRiskScore           int            `json:"max_risk_score,omitempty"`
+				RPCWatchdogInterval    time.Duration  `json:"rpc_watchdog_interval,omitempty"`
+				RPCStalledThreshold    time.Duration  `json:"rpc_stalled_threshold,omitempty"`
+				FlashMintScore         int            `json:"flash_mint_score,omitempty"`
+				HighFrequencyWindow    time.Duration  `json:"high_frequency_window,omitempty"`
+				EventScores            map[string]int `json:"event_scores,omitempty"`
+				RugPullWindow          time.Duration  `json:"rug_pull_window,omitempty"`
+				SnipeWindowBlocks      int            `json:"snipe_window_blocks,omitempty"`
+				DustThreshold          int            `json:"dust_threshold,omitempty"`
+				DustRecipientSoft      int            `json:"dust_recipient_soft,omitempty"`
+				Enable                 []string       `json:"enable"`
+				Disable                []string       `json:"disable"`
 			}{
 				MaxRiskScore:      999,
 				SnipeWindowBlocks: 5,
@@ -2272,25 +2272,25 @@ func TestWatcher_EarlyBuyDetection_OutsideWindow(t *testing.T) {
 	w := &Watcher{
 		cfg: Config{
 			Heuristics: struct {
-				HeuristicScores          map[string]int `json:"heuristic_scores,omitempty"`
-				MaxRPCFailures           int           `json:"max_rpc_failures,omitempty"`
-				RPCTripDuration          time.Duration `json:"rpc_trip_duration,omitempty"`
-				MaxCodeCacheSize         int           `json:"max_code_cache_size,omitempty"`
-				HighFrequencyThreshold   int           `json:"high_frequency_threshold,omitempty"`
-				HighFrequencyScore       int           `json:"high_frequency_score,omitempty"`
-				NewContractBaseScore     int           `json:"new_contract_base_score,omitempty"`
-				MaxRiskScore             int           `json:"max_risk_score,omitempty"`
-				RPCWatchdogInterval      time.Duration `json:"rpc_watchdog_interval,omitempty"`
-				RPCStalledThreshold      time.Duration `json:"rpc_stalled_threshold,omitempty"`
-				FlashMintScore           int           `json:"flash_mint_score,omitempty"`
-				HighFrequencyWindow      time.Duration `json:"high_frequency_window,omitempty"`
-				EventScores              map[string]int `json:"event_scores,omitempty"`
-				RugPullWindow            time.Duration `json:"rug_pull_window,omitempty"`
-				SnipeWindowBlocks        int           `json:"snipe_window_blocks,omitempty"`
-				DustThreshold            int           `json:"dust_threshold,omitempty"`
-				DustRecipientSoft        int           `json:"dust_recipient_soft,omitempty"`
-				Enable                   []string      `json:"enable"`
-				Disable                  []string      `json:"disable"`
+				HeuristicScores        map[string]int `json:"heuristic_scores,omitempty"`
+				MaxRPCFailures         int            `json:"max_rpc_failures,omitempty"`
+				RPCTripDuration        time.Duration  `json:"rpc_trip_duration,omitempty"`
+				MaxCodeCacheSize       int            `json:"max_code_cache_size,omitempty"`
+				HighFrequencyThreshold int            `json:"high_frequency_threshold,omitempty"`
+				HighFrequencyScore     int            `json:"high_frequency_score,omitempty"`
+				NewContractBaseScore   int            `json:"new_contract_base_score,omitempty"`
+				MaxRiskScore           int            `json:"max_risk_score,omitempty"`
+				RPCWatchdogInterval    time.Duration  `json:"rpc_watchdog_interval,omitempty"`
+				RPCStalledThreshold    time.Duration  `json:"rpc_stalled_threshold,omitempty"`
+				FlashMintScore         int            `json:"flash_mint_score,omitempty"`
+				HighFrequencyWindow    time.Duration  `json:"high_frequency_window,omitempty"`
+				EventScores            map[string]int `json:"event_scores,omitempty"`
+				RugPullWindow          time.Duration  `json:"rug_pull_window,omitempty"`
+				SnipeWindowBlocks      int            `json:"snipe_window_blocks,omitempty"`
+				DustThreshold          int            `json:"dust_threshold,omitempty"`
+				DustRecipientSoft      int            `json:"dust_recipient_soft,omitempty"`
+				Enable                 []string       `json:"enable"`
+				Disable                []string       `json:"disable"`
 			}{
 				MaxRiskScore:      999,
 				SnipeWindowBlocks: 5,

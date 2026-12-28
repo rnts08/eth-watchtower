@@ -5,24 +5,24 @@ import (
 )
 
 type WatcherMetrics struct {
-	ContractsDiscovered         prometheus.Counter
-	MintsDetected               prometheus.Counter
-	LiquidityEvents             prometheus.Counter
-	LiquidityRemovalsDetected   prometheus.Counter
-	TradesDetected              prometheus.Counter
-	FlashLoansDetected          prometheus.Counter
-	FlashMintsDetected          prometheus.Counter
-	ApprovalsDetected           prometheus.Counter
-	OwnershipTransfersDetected  prometheus.Counter
-	RPCStalled                  prometheus.Gauge
-	ActiveRPC                   *prometheus.GaugeVec
-	RPCLatency                  prometheus.Histogram
-	RPCCircuitBreakerTrips      *prometheus.CounterVec
-	CodeAnalysisFlags           *prometheus.CounterVec
-	ChainIDFetchFailures        *prometheus.CounterVec
-	AnalyzerPoolAllocations     prometheus.Counter
-	CodeAnalysisDuration        prometheus.Histogram
-	ActiveSubscriptions         prometheus.Gauge
+	ContractsDiscovered        prometheus.Counter
+	MintsDetected              prometheus.Counter
+	LiquidityEvents            prometheus.Counter
+	LiquidityRemovalsDetected  prometheus.Counter
+	TradesDetected             prometheus.Counter
+	FlashLoansDetected         prometheus.Counter
+	FlashMintsDetected         prometheus.Counter
+	ApprovalsDetected          prometheus.Counter
+	OwnershipTransfersDetected prometheus.Counter
+	RPCStalled                 prometheus.Gauge
+	ActiveRPC                  *prometheus.GaugeVec
+	RPCLatency                 prometheus.Histogram
+	RPCCircuitBreakerTrips     *prometheus.CounterVec
+	CodeAnalysisFlags          *prometheus.CounterVec
+	ChainIDFetchFailures       *prometheus.CounterVec
+	AnalyzerPoolAllocations    prometheus.Counter
+	CodeAnalysisDuration       prometheus.Histogram
+	ActiveSubscriptions        prometheus.Gauge
 }
 
 func NewWatcherMetrics() WatcherMetrics {

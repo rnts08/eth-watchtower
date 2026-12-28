@@ -102,9 +102,9 @@ func defaultHeuristicScores() map[string]int {
 		"ReinitializableProxy":        20,
 		"ArbitraryStorageWrite":       30,
 		"Stateless":                   30,
-		"DeadCode":                     5,
+		"DeadCode":                    5,
 		"NoTransferEvent":             20,
-		"BitwiseLogic":                 5,
+		"BitwiseLogic":                5,
 	}
 }
 
@@ -907,7 +907,7 @@ func TestAnalyzeCode(t *testing.T) {
 		},
 		{
 			name:         "BurstMint_Loop",
-			bytecode:     "5b63a9059cbb55600057", // JUMPDEST + TransferSig + SSTORE + JUMPI (Loop)
+			bytecode:     "5b63a9059cbb55600057",                              // JUMPDEST + TransferSig + SSTORE + JUMPI (Loop)
 			wantFlags:    []string{"BurstMint", "LoopDetected", "CostlyLoop"}, // CostlyLoop is also detected
 			wantScoreMin: 35,
 		},

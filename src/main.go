@@ -41,25 +41,25 @@ type Config struct {
 	AnalyzerPoolSize int         `json:"analyzer_pool_size,omitempty"`
 	DBPath           string      `json:"db_path,omitempty"`
 	Heuristics       struct {
-		HeuristicScores         map[string]int `json:"heuristic_scores,omitempty"`
-		MaxRPCFailures          int           `json:"max_rpc_failures,omitempty"`
-		RPCTripDuration         time.Duration `json:"rpc_trip_duration,omitempty"`
-		MaxCodeCacheSize        int           `json:"max_code_cache_size,omitempty"`
-		HighFrequencyThreshold  int           `json:"high_frequency_threshold,omitempty"`
-		HighFrequencyScore      int           `json:"high_frequency_score,omitempty"`
-		NewContractBaseScore    int           `json:"new_contract_base_score,omitempty"`
-		MaxRiskScore            int           `json:"max_risk_score,omitempty"`
-		RPCWatchdogInterval     time.Duration `json:"rpc_watchdog_interval,omitempty"`
-		RPCStalledThreshold     time.Duration `json:"rpc_stalled_threshold,omitempty"`
-		FlashMintScore          int           `json:"flash_mint_score,omitempty"`
-		HighFrequencyWindow     time.Duration `json:"high_frequency_window,omitempty"`
-		EventScores             map[string]int `json:"event_scores,omitempty"`
-		RugPullWindow           time.Duration  `json:"rug_pull_window,omitempty"`
-		SnipeWindowBlocks       int            `json:"snipe_window_blocks,omitempty"`
-		DustThreshold           int            `json:"dust_threshold,omitempty"`
-		DustRecipientSoft       int            `json:"dust_recipient_soft,omitempty"`
-		Enable  []string `json:"enable"`
-		Disable []string `json:"disable"`
+		HeuristicScores        map[string]int `json:"heuristic_scores,omitempty"`
+		MaxRPCFailures         int            `json:"max_rpc_failures,omitempty"`
+		RPCTripDuration        time.Duration  `json:"rpc_trip_duration,omitempty"`
+		MaxCodeCacheSize       int            `json:"max_code_cache_size,omitempty"`
+		HighFrequencyThreshold int            `json:"high_frequency_threshold,omitempty"`
+		HighFrequencyScore     int            `json:"high_frequency_score,omitempty"`
+		NewContractBaseScore   int            `json:"new_contract_base_score,omitempty"`
+		MaxRiskScore           int            `json:"max_risk_score,omitempty"`
+		RPCWatchdogInterval    time.Duration  `json:"rpc_watchdog_interval,omitempty"`
+		RPCStalledThreshold    time.Duration  `json:"rpc_stalled_threshold,omitempty"`
+		FlashMintScore         int            `json:"flash_mint_score,omitempty"`
+		HighFrequencyWindow    time.Duration  `json:"high_frequency_window,omitempty"`
+		EventScores            map[string]int `json:"event_scores,omitempty"`
+		RugPullWindow          time.Duration  `json:"rug_pull_window,omitempty"`
+		SnipeWindowBlocks      int            `json:"snipe_window_blocks,omitempty"`
+		DustThreshold          int            `json:"dust_threshold,omitempty"`
+		DustRecipientSoft      int            `json:"dust_recipient_soft,omitempty"`
+		Enable                 []string       `json:"enable"`
+		Disable                []string       `json:"disable"`
 	} `json:"heuristics"`
 
 	Events struct {
@@ -78,12 +78,12 @@ type Config struct {
 	} `json:"dexes"`
 
 	Contracts []struct {
-		Address        string           `json:"address"`
-		Name           string           `json:"name"`
-		Type           string           `json:"type"`
-		RiskWeight     float64          `json:"risk_weight"`
-		WhaleThreshold string           `json:"whale_threshold,omitempty"`
-		Enabled        bool             `json:"enabled,omitempty"`
+		Address         string          `json:"address"`
+		Name            string          `json:"name"`
+		Type            string          `json:"type"`
+		RiskWeight      float64         `json:"risk_weight"`
+		WhaleThreshold  string          `json:"whale_threshold,omitempty"`
+		Enabled         bool            `json:"enabled,omitempty"`
 		ScoreMultiplier float64         `json:"score_multiplier,omitempty"`
 		EventOverrides  map[string]bool `json:"event_overrides,omitempty"`
 		MaxRiskScore    int             `json:"max_risk_score,omitempty"`
@@ -165,13 +165,13 @@ type Watcher struct {
 	enabledHeuristics       map[string]bool
 	disabledHeuristics      map[string]bool
 	// Code cache for avoiding re-analysis of unchanged contracts
-	codeCache    map[common.Hash][]byte
-	codeCacheMu  sync.RWMutex
+	codeCache     map[common.Hash][]byte
+	codeCacheMu   sync.RWMutex
 	clientFactory func(url string) (EthClient, error)
 	// Behavioral tracking
 	deployerHistory   map[common.Address][]time.Time
 	deployerHistoryMu sync.Mutex
-	maxCacheSize int
+	maxCacheSize      int
 	// Tx-level log correlation for flash-mint detection
 	txLogBuffer map[common.Hash]*txLogBatch
 	txLogMu     sync.Mutex
@@ -190,11 +190,11 @@ type Watcher struct {
 
 // txLogBatch holds logs for a single transaction to detect correlated patterns.
 type txLogBatch struct {
-	hasMint     bool
+	hasMint      bool
 	hasFlashLoan bool
-	mintLog     *types.Log
+	mintLog      *types.Log
 	flashLoanLog *types.Log
-	firstSeen   time.Time
+	firstSeen    time.Time
 }
 
 func main() {
@@ -595,12 +595,12 @@ func (w *Watcher) setupLogging() {
 }
 
 func (w *Watcher) prepareTrackedMap(contracts []struct {
-	Address        string           `json:"address"`
-	Name           string           `json:"name"`
-	Type           string           `json:"type"`
-	RiskWeight     float64          `json:"risk_weight"`
-	WhaleThreshold string           `json:"whale_threshold,omitempty"`
-	Enabled        bool             `json:"enabled,omitempty"`
+	Address         string          `json:"address"`
+	Name            string          `json:"name"`
+	Type            string          `json:"type"`
+	RiskWeight      float64         `json:"risk_weight"`
+	WhaleThreshold  string          `json:"whale_threshold,omitempty"`
+	Enabled         bool            `json:"enabled,omitempty"`
 	ScoreMultiplier float64         `json:"score_multiplier,omitempty"`
 	EventOverrides  map[string]bool `json:"event_overrides,omitempty"`
 	MaxRiskScore    int             `json:"max_risk_score,omitempty"`
@@ -855,8 +855,8 @@ func (w *Watcher) subscribeDeployments(ctx context.Context, client EthClient, ou
 						return
 					}
 					w.tracked[receipt.ContractAddress] = &ContractState{
-						Deployer:  from,
-						TokenType: tokenType,
+						Deployer:        from,
+						TokenType:       tokenType,
 						DiscoveredBlock: receipt.BlockNumber.Uint64(),
 					}
 					w.promMetrics.ContractsDiscovered.Inc()
@@ -867,7 +867,7 @@ func (w *Watcher) subscribeDeployments(ctx context.Context, client EthClient, ou
 					// High-Frequency Detection (Behavioral Heuristic)
 					isHighFrequency := false
 					w.deployerHistoryMu.Lock()
-					now := time.Now() // Current time for pruning
+					now := time.Now()                  // Current time for pruning
 					history := w.deployerHistory[from] // Get deployer's history
 					// Prune history older than the configured duration
 					var updatedHistory []time.Time
@@ -877,12 +877,12 @@ func (w *Watcher) subscribeDeployments(ctx context.Context, client EthClient, ou
 						}
 					}
 					updatedHistory = append(updatedHistory, now) // Add current deployment time
-				w.deployerHistory[from] = updatedHistory // Update history
-				if len(updatedHistory) >= w.cfg.Heuristics.HighFrequencyThreshold {
-					isHighFrequency = true
-				}
-				w.persistDeployerHistory(from, updatedHistory)
-				w.deployerHistoryMu.Unlock()
+					w.deployerHistory[from] = updatedHistory     // Update history
+					if len(updatedHistory) >= w.cfg.Heuristics.HighFrequencyThreshold {
+						isHighFrequency = true
+					}
+					w.persistDeployerHistory(from, updatedHistory)
+					w.deployerHistoryMu.Unlock()
 
 					w.configLock.RLock()
 					enabled := w.enabledHeuristics
