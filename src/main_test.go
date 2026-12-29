@@ -2407,3 +2407,217 @@ func TestWatcher_DustDistribution(t *testing.T) {
 		t.Errorf("Expected DustDistribution flag on second mint, got: %s", lines[1])
 	}
 }
+
+func TestWatcher_GossipMergeClassification(t *testing.T) {
+	w := &Watcher{
+		tracked:     sync.Map{},
+		promMetrics: metrics.NewWatcherMetrics(),
+	}
+
+	// Test 1: New contract from gossip is added
+	msg := GossipMessage{
+		Type:      "classification",
+		PeerID:    "watcher-1",
+		Timestamp: 1000,
+		Contracts: []ContractGossip{
+			{
+				Address:   common.HexToAddress("0x1234"),
+				ChainID:   "1",
+				RiskScore: 50,
+				Flags:     []string{"Mintable", "Honeypot"},
+				TokenType: "ERC20",
+				Block:     100,
+			},
+		},
+	}
+	w.mergeGossipClassification(msg)
+
+	existingRaw, ok := w.tracked.Load(common.HexToAddress("0x1234"))
+	if !ok {
+		t.Fatal("Expected contract to be added from gossip")
+	}
+	cs := existingRaw.(*ContractState)
+	if cs.RiskScore != 50 {
+		t.Errorf("Expected RiskScore 50, got %d", cs.RiskScore)
+	}
+	if len(cs.Flags) != 2 {
+		t.Errorf("Expected 2 flags, got %d", len(cs.Flags))
+	}
+	if cs.DiscoveredBlock != 100 {
+		t.Errorf("Expected DiscoveredBlock 100, got %d", cs.DiscoveredBlock)
+	}
+
+	// Test 2: Higher risk score wins
+	msg2 := GossipMessage{
+		Type:      "classification",
+		PeerID:    "watcher-2",
+		Timestamp: 2000,
+		Contracts: []ContractGossip{
+			{
+				Address:   common.HexToAddress("0x1234"),
+				ChainID:   "1",
+				RiskScore: 80,
+				Flags:     []string{"RugPullDetected"},
+				TokenType: "ERC20",
+				Block:     101,
+			},
+		},
+	}
+	w.mergeGossipClassification(msg2)
+
+	existingRaw, ok = w.tracked.Load(common.HexToAddress("0x1234"))
+	if !ok {
+		t.Fatal("Expected contract to still exist")
+	}
+	cs = existingRaw.(*ContractState)
+	if cs.RiskScore != 80 {
+		t.Errorf("Expected RiskScore 80 (higher wins), got %d", cs.RiskScore)
+	}
+	if len(cs.Flags) != 1 || cs.Flags[0] != "RugPullDetected" {
+		t.Errorf("Expected flags [RugPullDetected], got %v", cs.Flags)
+	}
+	if cs.DiscoveredBlock != 101 {
+		t.Errorf("Expected DiscoveredBlock 101, got %d", cs.DiscoveredBlock)
+	}
+
+	// Test 3: More flags wins when risk score tied
+	msg3 := GossipMessage{
+		Type:      "classification",
+		PeerID:    "watcher-3",
+		Timestamp: 3000,
+		Contracts: []ContractGossip{
+			{
+				Address:   common.HexToAddress("0x1234"),
+				ChainID:   "1",
+				RiskScore: 80,
+				Flags:     []string{"RugPullDetected", "Mintable", "Honeypot"},
+				TokenType: "ERC20",
+				Block:     102,
+			},
+		},
+	}
+	w.mergeGossipClassification(msg3)
+
+	existingRaw, ok = w.tracked.Load(common.HexToAddress("0x1234"))
+	if !ok {
+		t.Fatal("Expected contract to still exist")
+	}
+	cs = existingRaw.(*ContractState)
+	if cs.RiskScore != 80 {
+		t.Errorf("Expected RiskScore 80 (tied), got %d", cs.RiskScore)
+	}
+	if len(cs.Flags) != 3 {
+		t.Errorf("Expected 3 flags (more wins), got %d", len(cs.Flags))
+	}
+
+	// Test 4: Newer block wins when risk score and flags tied
+	msg4 := GossipMessage{
+		Type:      "classification",
+		PeerID:    "watcher-4",
+		Timestamp: 4000,
+		Contracts: []ContractGossip{
+			{
+				Address:   common.HexToAddress("0x1234"),
+				ChainID:   "1",
+				RiskScore: 80,
+				Flags:     []string{"RugPullDetected", "Mintable", "Honeypot"},
+				TokenType: "ERC721",
+				Block:     200,
+			},
+		},
+	}
+	w.mergeGossipClassification(msg4)
+
+	existingRaw, ok = w.tracked.Load(common.HexToAddress("0x1234"))
+	if !ok {
+		t.Fatal("Expected contract to still exist")
+	}
+	cs = existingRaw.(*ContractState)
+	if cs.RiskScore != 80 {
+		t.Errorf("Expected RiskScore 80 (tied), got %d", cs.RiskScore)
+	}
+	if len(cs.Flags) != 3 {
+		t.Errorf("Expected 3 flags (more wins over fewer+newer), got %d", len(cs.Flags))
+	}
+	if cs.DiscoveredBlock != 200 {
+		t.Errorf("Expected DiscoveredBlock 200 (newer wins when tied on flags), got %d", cs.DiscoveredBlock)
+	}
+	if cs.TokenType != "ERC721" {
+		t.Errorf("Expected TokenType ERC721, got %s", cs.TokenType)
+	}
+}
+
+func TestWatcher_QuickFilterContractCreation(t *testing.T) {
+	minGasPrice := big.NewInt(1000000000) // 1 gwei
+
+	// Test 1: Contract creation with sufficient gas price passes
+	tx1 := types.NewContractCreation(0, big.NewInt(0), 21000, big.NewInt(2000000000), nil)
+	if !quickFilterContractCreation(tx1, minGasPrice) {
+		t.Error("Expected contract creation with sufficient gas price to pass filter")
+	}
+
+	// Test 2: Non-creation transaction fails
+	tx2 := types.NewTransaction(0, common.HexToAddress("0xabcd"), big.NewInt(0), 21000, big.NewInt(2000000000), nil)
+	if quickFilterContractCreation(tx2, minGasPrice) {
+		t.Error("Expected non-creation transaction to fail filter")
+	}
+
+	// Test 3: Gas price too low fails
+	tx3 := types.NewContractCreation(0, big.NewInt(0), 21000, big.NewInt(500000000), nil)
+	if quickFilterContractCreation(tx3, minGasPrice) {
+		t.Error("Expected low gas price transaction to fail filter")
+	}
+
+	// Test 4: Nil minGasPrice passes any gas price
+	tx4 := types.NewContractCreation(0, big.NewInt(0), 21000, big.NewInt(100), nil)
+	if !quickFilterContractCreation(tx4, nil) {
+		t.Error("Expected contract creation with nil minGasPrice to pass filter")
+	}
+}
+
+func TestWatcher_GossipMessageJSON(t *testing.T) {
+	msg := GossipMessage{
+		Type:      "classification",
+		PeerID:    "watcher-1",
+		Timestamp: 1234567890,
+		Contracts: []ContractGossip{
+			{
+				Address:   common.HexToAddress("0x1234"),
+				ChainID:   "1",
+				RiskScore: 50,
+				Flags:     []string{"Mintable"},
+				TokenType: "ERC20",
+				Block:     100,
+			},
+		},
+	}
+
+	data, err := json.Marshal(msg)
+	if err != nil {
+		t.Fatalf("Failed to marshal GossipMessage: %v", err)
+	}
+
+	var decoded GossipMessage
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatalf("Failed to unmarshal GossipMessage: %v", err)
+	}
+
+	if decoded.Type != "classification" {
+		t.Errorf("Expected Type classification, got %s", decoded.Type)
+	}
+	if decoded.PeerID != "watcher-1" {
+		t.Errorf("Expected PeerID watcher-1, got %s", decoded.PeerID)
+	}
+	if decoded.Timestamp != 1234567890 {
+		t.Errorf("Expected Timestamp 1234567890, got %d", decoded.Timestamp)
+	}
+	if len(decoded.Contracts) != 1 {
+		t.Errorf("Expected 1 contract, got %d", len(decoded.Contracts))
+	}
+	if decoded.Contracts[0].RiskScore != 50 {
+		t.Errorf("Expected RiskScore 50, got %d", decoded.Contracts[0].RiskScore)
+	}
+	if len(decoded.Contracts[0].Flags) != 1 || decoded.Contracts[0].Flags[0] != "Mintable" {
+		t.Errorf("Expected flags [Mintable], got %v", decoded.Contracts[0].Flags)
+	}
+}

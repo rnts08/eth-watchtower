@@ -134,6 +134,8 @@ type ContractState struct {
 	ScoreMultiplier  float64
 	EventOverrides   map[string]bool
 	MaxRiskScore     int
+	RiskScore        int
+	Flags            []string
 }
 
 // ContractAddress returns the contract address for use as a map key.
@@ -424,6 +426,10 @@ func main() {
 	}()
 
 	go w.watchConfig(rootCtx)
+
+	// Start gossip protocol server and loop
+	go w.startGossipHTTPServer(rootCtx, w.cfg.Gossip.ListenAddr)
+	go w.startGossipLoop(rootCtx)
 
 	w.Run(rootCtx)
 
@@ -828,6 +834,7 @@ func (w *Watcher) handlePeers(writer http.ResponseWriter, r *http.Request) {
 }
 
 // mergeGossipClassification applies received gossip classifications with conflict resolution.
+// Conflict resolution: higher risk score wins, more flags wins, newer block wins.
 func (w *Watcher) mergeGossipClassification(msg GossipMessage) {
 	for _, cg := range msg.Contracts {
 		addr := cg.Address
@@ -837,6 +844,8 @@ func (w *Watcher) mergeGossipClassification(msg GossipMessage) {
 				contractAddr:   addr,
 				TokenType:      cg.TokenType,
 				DiscoveredBlock: cg.Block,
+				RiskScore:      cg.RiskScore,
+				Flags:          cg.Flags,
 			}
 			w.tracked.Store(addr, cs)
 			w.promMetrics.ContractsDiscovered.Inc()
@@ -844,8 +853,14 @@ func (w *Watcher) mergeGossipClassification(msg GossipMessage) {
 		}
 
 		existing := existingRaw.(*ContractState)
-		if cg.Block > existing.DiscoveredBlock {
+
+		// Conflict resolution: higher risk score wins, more flags wins, newer block wins
+		if cg.RiskScore > existing.RiskScore ||
+			(cg.RiskScore == existing.RiskScore && len(cg.Flags) > len(existing.Flags)) ||
+			(cg.RiskScore == existing.RiskScore && len(cg.Flags) == len(existing.Flags) && cg.Block > existing.DiscoveredBlock) {
 			existing.TokenType = cg.TokenType
+			existing.RiskScore = cg.RiskScore
+			existing.Flags = cg.Flags
 			existing.DiscoveredBlock = cg.Block
 			w.promMetrics.MempoolDeduplications.Inc()
 		}
