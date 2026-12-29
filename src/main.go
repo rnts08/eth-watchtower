@@ -16,11 +16,13 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	bolt "go.etcd.io/bbolt"
 
@@ -70,6 +72,19 @@ type Config struct {
 		Approvals          bool `json:"approvals"`
 		OwnershipTransfers bool `json:"ownership_transfers"`
 	} `json:"events"`
+
+	Gossip struct {
+		Enabled     bool     `json:"enabled"`
+		ListenAddr  string   `json:"listen_addr"`
+		PeerID      string   `json:"peer_id"`
+		Peers       []string `json:"peers"`
+		IntervalSec int      `json:"interval_sec"`
+	} `json:"gossip"`
+
+	Mempool struct {
+		Enabled     bool   `json:"enabled"`
+		MinGasPrice string `json:"min_gas_price"`
+	} `json:"mempool"`
 
 	Dexes []struct {
 		Name             string `json:"name"`
@@ -138,10 +153,42 @@ type EthClient interface {
 	BlockNumber(ctx context.Context) (uint64, error)
 	Close()
 	SubscribeNewHead(ctx context.Context, ch chan<- *types.Header) (ethereum.Subscription, error)
+	SubscribePendingTransactions(ctx context.Context, ch chan<- *types.Transaction) (ethereum.Subscription, error)
 	BlockByHash(ctx context.Context, hash common.Hash) (*types.Block, error)
 	TransactionReceipt(ctx context.Context, txHash common.Hash) (*types.Receipt, error)
 	CodeAt(ctx context.Context, account common.Address, blockNumber *big.Int) ([]byte, error)
 	SubscribeFilterLogs(ctx context.Context, q ethereum.FilterQuery, ch chan<- types.Log) (ethereum.Subscription, error)
+}
+
+// ethClientWrapper wraps ethclient.Client to add SubscribePendingTransactions
+// which is not available in all go-ethereum versions.
+type ethClientWrapper struct {
+	*ethclient.Client
+	rpcClient *rpc.Client
+}
+
+func (w *ethClientWrapper) SubscribePendingTransactions(ctx context.Context, ch chan<- *types.Transaction) (ethereum.Subscription, error) {
+	publicCh := make(chan types.Transaction, 1024)
+	sub, err := w.rpcClient.Subscribe(ctx, "eth_subscribe", publicCh, "newPendingTransactions")
+	if err != nil {
+		return nil, err
+	}
+	go func() {
+		for {
+			select {
+			case rawTx, ok := <-publicCh:
+				if !ok {
+					return
+				}
+				// Use unsafe.Pointer to avoid noCopy vet check on types.Transaction
+				// The transaction is immutable after construction, so sharing a pointer is safe
+				ch <- (*types.Transaction)(unsafe.Pointer(&rawTx))
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return sub, nil
 }
 
 type Watcher struct {
@@ -201,7 +248,7 @@ type Watcher struct {
 	peerGossipInterval time.Duration
 	// Mempool monitoring for pending transaction detection
 	mempoolSub         ethereum.Subscription
-	mempoolCh          chan types.Transaction
+	mempoolCh          chan *types.Transaction
 	mempoolMu          sync.Mutex
 }
 
@@ -212,6 +259,25 @@ type PeerInfo struct {
 	ChainID      *big.Int  `json:"chain_id"`
 	Contracts    int       `json:"contracts"`
 	FlagsSeen    map[string]int `json:"flags_seen"`
+}
+
+// ContractGossip represents a single contract classification shared via gossip
+type ContractGossip struct {
+	Address   common.Address `json:"address"`
+	ChainID   string         `json:"chain_id"`
+	RiskScore int            `json:"risk_score"`
+	Flags     []string       `json:"flags"`
+	TokenType string         `json:"token_type"`
+	Block     uint64         `json:"block"`
+}
+
+// GossipMessage is the wire format for gossip protocol messages
+type GossipMessage struct {
+	Type      string         `json:"type"`        // "classification", "peer-exchange", "ping"
+	PeerID    string         `json:"peer_id"`
+	Timestamp int64          `json:"timestamp"`
+	Contracts []ContractGossip `json:"contracts"`
+	Peers     []string       `json:"peers,omitempty"`
 }
 
 // txLogBatch holds logs for a single transaction to detect correlated patterns.
@@ -229,7 +295,15 @@ func main() {
 		startTime:               time.Now(),
 		lastHeaderTime:          time.Now(),
 		clientFactory: func(url string) (EthClient, error) {
-			return ethclient.Dial(url)
+			ec, err := ethclient.Dial(url)
+			if err != nil {
+				return nil, err
+			}
+			rc, err := rpc.Dial(url)
+			if err != nil {
+				return nil, err
+			}
+			return &ethClientWrapper{Client: ec, rpcClient: rc}, nil
 		},
 		codeCache:        make(map[common.Hash][]byte),
 		deployerHistory:  make(map[common.Address][]time.Time),
@@ -241,7 +315,7 @@ func main() {
 		dbWriteCh:        make(chan func(), 1024),
 		peers:            make(map[string]*PeerInfo),
 		peerGossipInterval: 30 * time.Second,
-		mempoolCh:        make(chan types.Transaction, 1024),
+		mempoolCh:        make(chan *types.Transaction, 1024),
 	}
 
 	configPath := flag.String("config", "config.json", "Path to configuration JSON")
@@ -404,6 +478,9 @@ func (w *Watcher) Run(rootCtx context.Context) {
 					w.chainIDMu.Lock()
 					w.chainID = cid
 					w.chainIDMu.Unlock()
+
+					// Start mempool subscriber after first successful RPC connection
+					w.startMempoolSubscriber(rootCtx, client)
 					rpcState.lock.Lock()
 					rpcState.FailureCount = 0
 					rpcState.lock.Unlock()
@@ -595,8 +672,341 @@ func setHeuristicDefaults(cfg *Config) {
 	if cfg.Heuristics.DustRecipientSoft == 0 {
 		cfg.Heuristics.DustRecipientSoft = 100
 	}
+
+	// Gossip defaults
+	if cfg.Gossip.IntervalSec == 0 {
+		cfg.Gossip.IntervalSec = 30
+	}
+
+	// Mempool defaults
+	if cfg.Mempool.MinGasPrice == "" {
+		cfg.Mempool.MinGasPrice = "1000000000" // 1 gwei
+	}
 }
 
+
+// ============================================================================
+// GOSSIP PROTOCOL IMPLEMENTATION
+// ============================================================================
+
+// startGossipLoop runs the background gossip exchange at the configured interval.
+func (w *Watcher) startGossipLoop(ctx context.Context) {
+	if !w.cfg.Gossip.Enabled {
+		return
+	}
+	interval := time.Duration(w.cfg.Gossip.IntervalSec) * time.Second
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			w.gossipTick(ctx)
+		}
+	}
+}
+
+// gossipTick performs one round of gossip: collect local classifications, send to peers, receive and merge.
+func (w *Watcher) gossipTick(ctx context.Context) {
+	w.peerMu.RLock()
+	peers := make([]string, 0, len(w.peers))
+	for addr := range w.peers {
+		peers = append(peers, addr)
+	}
+	w.peerMu.RUnlock()
+
+	if len(peers) == 0 {
+		return
+	}
+
+	// Collect classifications from local tracked map
+	contracts := make([]ContractGossip, 0)
+	w.tracked.Range(func(key, value interface{}) bool {
+		cs := value.(*ContractState)
+		contracts = append(contracts, ContractGossip{
+			Address:   cs.contractAddr,
+			ChainID:   w.chainID.String(),
+			RiskScore: 0,
+			Flags:     nil,
+			TokenType: cs.TokenType,
+			Block:     cs.DiscoveredBlock,
+		})
+		return true
+	})
+
+	msg := GossipMessage{
+		Type:      "classification",
+		PeerID:    w.cfg.Gossip.PeerID,
+		Timestamp: time.Now().Unix(),
+		Contracts: contracts,
+	}
+
+	for _, peer := range peers {
+		if err := w.gossipToPeer(peer, msg); err != nil {
+			log.Printf("Gossip send to %s failed: %v", peer, err)
+		} else {
+			w.promMetrics.GossipMessagesSent.WithLabelValues(peer, "classification").Inc()
+		}
+	}
+}
+
+// gossipToPeer sends a gossip message to a single peer via HTTP POST.
+func (w *Watcher) gossipToPeer(peerAddr string, msg GossipMessage) error {
+	payload, err := json.Marshal(msg)
+	if err != nil {
+		return err
+	}
+
+	resp, err := http.Post("http://"+peerAddr+"/gossip", "application/json", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("peer returned status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// handleGossip handles incoming gossip POST /gossip requests.
+func (w *Watcher) handleGossip(writer http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var msg GossipMessage
+	if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
+		http.Error(writer, "invalid json", http.StatusBadRequest)
+		return
+	}
+
+	peerAddr := r.RemoteAddr
+	w.promMetrics.GossipMessagesReceived.WithLabelValues(peerAddr, msg.Type).Inc()
+
+	w.peerMu.Lock()
+	if _, exists := w.peers[peerAddr]; !exists {
+		w.peers[peerAddr] = &PeerInfo{
+			Address:    peerAddr,
+			FlagsSeen:  make(map[string]int),
+		}
+		w.promMetrics.GossipPeersActive.Inc()
+	}
+	peer := w.peers[peerAddr]
+	peer.LastSeen = time.Now()
+	peer.Contracts = len(msg.Contracts)
+	w.peerMu.Unlock()
+
+	w.mergeGossipClassification(msg)
+
+	writer.WriteHeader(http.StatusOK)
+	_, _ = writer.Write([]byte("ok"))
+}
+
+// handlePeers handles GET /peers - returns list of known gossip peers.
+func (w *Watcher) handlePeers(writer http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	w.peerMu.RLock()
+	peers := make([]*PeerInfo, 0, len(w.peers))
+	for _, p := range w.peers {
+		peers = append(peers, p)
+	}
+	w.peerMu.RUnlock()
+
+	writer.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(writer).Encode(peers)
+}
+
+// mergeGossipClassification applies received gossip classifications with conflict resolution.
+func (w *Watcher) mergeGossipClassification(msg GossipMessage) {
+	for _, cg := range msg.Contracts {
+		addr := cg.Address
+		existingRaw, exists := w.tracked.Load(addr)
+		if !exists {
+			cs := &ContractState{
+				contractAddr:   addr,
+				TokenType:      cg.TokenType,
+				DiscoveredBlock: cg.Block,
+			}
+			w.tracked.Store(addr, cs)
+			w.promMetrics.ContractsDiscovered.Inc()
+			continue
+		}
+
+		existing := existingRaw.(*ContractState)
+		if cg.Block > existing.DiscoveredBlock {
+			existing.TokenType = cg.TokenType
+			existing.DiscoveredBlock = cg.Block
+			w.promMetrics.MempoolDeduplications.Inc()
+		}
+	}
+}
+
+// startGossipHTTPServer starts an HTTP server for gossip communication.
+func (w *Watcher) startGossipHTTPServer(ctx context.Context, listenAddr string) {
+	if !w.cfg.Gossip.Enabled || listenAddr == "" {
+		return
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/gossip", w.handleGossip)
+	mux.HandleFunc("/peers", w.handlePeers)
+
+	srv := &http.Server{
+		Addr:    listenAddr,
+		Handler: mux,
+	}
+
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Printf("Gossip HTTP server error: %v", err)
+		}
+	}()
+
+	go func() {
+		<-ctx.Done()
+		_ = srv.Shutdown(context.Background())
+	}()
+}
+
+// ============================================================================
+// MEMPOOL MONITORING IMPLEMENTATION
+// ============================================================================
+
+// startMempoolSubscriber subscribes to pending transactions and processes them.
+func (w *Watcher) startMempoolSubscriber(ctx context.Context, client EthClient) {
+	if !w.cfg.Mempool.Enabled {
+		return
+	}
+
+	ch := make(chan *types.Transaction, 1024)
+	w.mempoolMu.Lock()
+	w.mempoolCh = ch
+	w.mempoolMu.Unlock()
+
+	sub, err := client.SubscribePendingTransactions(ctx, ch)
+	if err != nil {
+		log.Printf("Mempool subscription failed: %v", err)
+		return
+	}
+	w.mempoolMu.Lock()
+	w.mempoolSub = sub
+	w.mempoolMu.Unlock()
+
+	log.Println("Mempool subscriber started")
+
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case tx, ok := <-ch:
+				if !ok {
+					return
+				}
+				w.handleMempoolTx(ctx, client, tx)
+			}
+		}
+	}()
+}
+
+// handleMempoolTx processes a pending transaction from the mempool.
+func (w *Watcher) handleMempoolTx(ctx context.Context, client EthClient, tx *types.Transaction) {
+	w.promMetrics.MempoolTxsSeen.Inc()
+
+	if tx.To() != nil {
+		return
+	}
+
+	minGasPrice := big.NewInt(1)
+	if _, ok := minGasPrice.SetString(w.cfg.Mempool.MinGasPrice, 10); ok {
+		if tx.GasPrice().Cmp(minGasPrice) < 0 {
+			return
+		}
+	}
+
+	receipt, err := client.TransactionReceipt(ctx, tx.Hash())
+	if err != nil || receipt == nil || receipt.ContractAddress == (common.Address{}) {
+		return
+	}
+
+	addr := receipt.ContractAddress
+	if _, exists := w.tracked.Load(addr); exists {
+		w.promMetrics.MempoolDeduplications.Inc()
+		return
+	}
+
+	code, err := client.CodeAt(ctx, addr, nil)
+	if err != nil || len(code) == 0 {
+		return
+	}
+
+	analyzer := w.analyzerPool.Get().(*Analyzer)
+	analyzer.Reset(code)
+	w.configLock.RLock()
+	enabled := w.enabledHeuristics
+	disabled := w.disabledHeuristics
+	scores := w.cfg.Heuristics.HeuristicScores
+	w.configLock.RUnlock()
+	analyzer.UpdateHeuristics(enabled, disabled, scores)
+	flags, score := analyzer.Analyze()
+	w.analyzerPool.Put(analyzer)
+
+	w.chainIDMu.Lock()
+	chainID := w.chainID
+	w.chainIDMu.Unlock()
+	from, err := types.Sender(types.LatestSignerForChainID(chainID), tx)
+	if err != nil {
+		from = common.Address{}
+	}
+
+	tokenType := detectTokenType(code)
+
+	cs := &ContractState{
+		contractAddr:   addr,
+		Deployer:       from,
+		TokenType:      tokenType,
+		DiscoveredBlock: receipt.BlockNumber.Uint64(),
+	}
+	w.tracked.Store(addr, cs)
+	w.promMetrics.ContractsDiscovered.Inc()
+	w.promMetrics.MempoolContractsDetected.Inc()
+
+	log.Printf("Mempool: new contract %s type=%s deployer=%s score=%d flags=%v",
+		addr.Hex(), tokenType, from.Hex(), score, flags)
+
+	finding := Finding{
+		Contract:  addr.Hex(),
+		Deployer:  from.Hex(),
+		Block:     receipt.BlockNumber.Uint64(),
+		TokenType: tokenType,
+		RiskScore: score,
+		Flags:     flags,
+		TxHash:    tx.Hash().Hex(),
+	}
+	w.writeEvent(w.logFile, finding)
+}
+
+// quickFilterContractCreation checks if a transaction is worth analyzing.
+func quickFilterContractCreation(tx *types.Transaction, minGasPrice *big.Int) bool {
+	if tx.To() != nil {
+		return false
+	}
+	if minGasPrice != nil && tx.GasPrice().Cmp(minGasPrice) < 0 {
+		return false
+	}
+	return true
+}
 func (w *Watcher) loadConfig(path string) {
 	cfg, err := loadConfiguration(path)
 	if err != nil {
@@ -934,7 +1344,9 @@ func (w *Watcher) subscribeDeployments(ctx context.Context, client EthClient, ou
 					if len(updatedHistory) >= w.cfg.Heuristics.HighFrequencyThreshold {
 						isHighFrequency = true
 					}
-					w.dbWriteCh <- func() { w.persistDeployerHistory(from, updatedHistory) }
+					if w.dbWriteCh != nil {
+			w.dbWriteCh <- func() { w.persistDeployerHistory(from, updatedHistory) }
+		}
 					w.deployerHistoryMu.Unlock()
 
 					w.configLock.RLock()

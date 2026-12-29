@@ -23,6 +23,12 @@ type WatcherMetrics struct {
 	AnalyzerPoolAllocations    prometheus.Counter
 	CodeAnalysisDuration       prometheus.Histogram
 	ActiveSubscriptions        prometheus.Gauge
+	GossipMessagesSent         *prometheus.CounterVec
+	GossipMessagesReceived     *prometheus.CounterVec
+	GossipPeersActive          prometheus.Gauge
+	MempoolTxsSeen             prometheus.Counter
+	MempoolContractsDetected   prometheus.Counter
+	MempoolDeduplications      prometheus.Counter
 }
 
 func NewWatcherMetrics() WatcherMetrics {
@@ -101,6 +107,30 @@ func NewWatcherMetrics() WatcherMetrics {
 			Name: "evm_watcher_active_subscriptions",
 			Help: "Current number of active WebSocket subscriptions",
 		}),
+		GossipMessagesSent: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "evm_watcher_gossip_messages_sent_total",
+			Help: "Total number of gossip messages sent to peers",
+		}, []string{"peer", "type"}),
+		GossipMessagesReceived: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "evm_watcher_gossip_messages_received_total",
+			Help: "Total number of gossip messages received from peers",
+		}, []string{"peer", "type"}),
+		GossipPeersActive: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "evm_watcher_gossip_peers_active",
+			Help: "Current number of active gossip peers",
+		}),
+		MempoolTxsSeen: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "evm_watcher_mempool_txs_seen_total",
+			Help: "Total number of pending transactions observed in mempool",
+		}),
+		MempoolContractsDetected: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "evm_watcher_mempool_contracts_detected_total",
+			Help: "Total number of contracts detected from pending mempool transactions",
+		}),
+		MempoolDeduplications: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "evm_watcher_mempool_deduplications_total",
+			Help: "Total number of mempool-detected contracts that were already tracked",
+		}),
 	}
 }
 
@@ -111,6 +141,8 @@ func RegisterMetrics(w WatcherMetrics) {
 		w.RPCStalled, w.ActiveRPC, w.RPCLatency, w.RPCCircuitBreakerTrips,
 		w.CodeAnalysisFlags, w.ChainIDFetchFailures, w.AnalyzerPoolAllocations,
 		w.CodeAnalysisDuration, w.ActiveSubscriptions,
+		w.GossipMessagesSent, w.GossipMessagesReceived, w.GossipPeersActive,
+		w.MempoolTxsSeen, w.MempoolContractsDetected, w.MempoolDeduplications,
 	}
 	for _, c := range collectors {
 		if err := prometheus.Register(c); err != nil {
