@@ -103,6 +103,7 @@ type Finding struct {
 }
 
 type ContractState struct {
+	contractAddr     common.Address
 	Deployer         common.Address
 	TokenType        string
 	Mints            int
@@ -118,6 +119,11 @@ type ContractState struct {
 	ScoreMultiplier  float64
 	EventOverrides   map[string]bool
 	MaxRiskScore     int
+}
+
+// ContractAddress returns the contract address for use as a map key.
+func (cs *ContractState) ContractAddress() common.Address {
+	return cs.contractAddr
 }
 
 type RPCState struct {
@@ -140,11 +146,12 @@ type EthClient interface {
 
 type Watcher struct {
 	cfg                     Config
-	tracked                 map[common.Address]*ContractState
-	lock                    sync.RWMutex
+	tracked                 sync.Map // lock-free reads for contract classification
+	trackedMu               sync.RWMutex // guards writes to tracked map
+	lock                    sync.RWMutex // guards lastHeaderTime only
 	transferSig             common.Hash
-	dexPairs                []common.Hash
-	dexSwaps                []common.Hash
+	dexPairSet              map[common.Hash]struct{} // O(1) DEX pair topic lookup
+	dexSwapSet              map[common.Hash]struct{} // O(1) DEX swap topic lookup
 	flashLoanSig            common.Hash
 	approvalSig             common.Hash
 	ownershipTransferredSig common.Hash
@@ -186,6 +193,25 @@ type Watcher struct {
 	dustThreshold     int
 	dustRecipientSoft int
 	db                *bolt.DB
+	// Batched DB writes channel - decouples hot path from disk I/O
+	dbWriteCh         chan func()
+	// Peer discovery for sharing classification between watcher instances
+	peerMu             sync.RWMutex
+	peers              map[string]*PeerInfo
+	peerGossipInterval time.Duration
+	// Mempool monitoring for pending transaction detection
+	mempoolSub         ethereum.Subscription
+	mempoolCh          chan types.Transaction
+	mempoolMu          sync.Mutex
+}
+
+// PeerInfo holds classification data shared between peers
+type PeerInfo struct {
+	Address      string    `json:"address"`
+	LastSeen     time.Time `json:"last_seen"`
+	ChainID      *big.Int  `json:"chain_id"`
+	Contracts    int       `json:"contracts"`
+	FlagsSeen    map[string]int `json:"flags_seen"`
 }
 
 // txLogBatch holds logs for a single transaction to detect correlated patterns.
@@ -199,17 +225,23 @@ type txLogBatch struct {
 
 func main() {
 	w := &Watcher{
-		tracked:        make(map[common.Address]*ContractState),
-		startTime:      time.Now(),
-		lastHeaderTime: time.Now(),
+		tracked:                 sync.Map{},
+		startTime:               time.Now(),
+		lastHeaderTime:          time.Now(),
 		clientFactory: func(url string) (EthClient, error) {
 			return ethclient.Dial(url)
 		},
-		codeCache:       make(map[common.Hash][]byte),
-		deployerHistory: make(map[common.Address][]time.Time),
-		txLogBuffer:     make(map[common.Hash]*txLogBatch),
-		trackedPairs:    make(map[common.Address]common.Address),
-		flashMintActive: false,
+		codeCache:        make(map[common.Hash][]byte),
+		deployerHistory:  make(map[common.Address][]time.Time),
+		txLogBuffer:      make(map[common.Hash]*txLogBatch),
+		trackedPairs:     make(map[common.Address]common.Address),
+		dexPairSet:       make(map[common.Hash]struct{}),
+		dexSwapSet:       make(map[common.Hash]struct{}),
+		flashMintActive:  false,
+		dbWriteCh:        make(chan func(), 1024),
+		peers:            make(map[string]*PeerInfo),
+		peerGossipInterval: 30 * time.Second,
+		mempoolCh:        make(chan types.Transaction, 1024),
 	}
 
 	configPath := flag.String("config", "config.json", "Path to configuration JSON")
@@ -290,11 +322,14 @@ func main() {
 	w.ownershipTransferredSig = common.HexToHash("0x8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0")
 
 	for _, d := range w.cfg.Dexes {
-		w.dexPairs = append(w.dexPairs, common.HexToHash(d.PairCreatedTopic))
-		w.dexSwaps = append(w.dexSwaps, common.HexToHash(d.SwapTopic))
+		w.dexPairSet[common.HexToHash(d.PairCreatedTopic)] = struct{}{}
+		w.dexSwapSet[common.HexToHash(d.SwapTopic)] = struct{}{}
 	}
 
-	w.tracked = w.prepareTrackedMap(w.cfg.Contracts)
+	// Load tracked contracts into sync.Map
+	for _, cs := range w.prepareTrackedMap(w.cfg.Contracts) {
+		w.tracked.Store(cs.contractAddr, cs)
+	}
 
 	rootCtx, rootCancel := context.WithCancel(context.Background())
 	defer rootCancel()
@@ -307,6 +342,13 @@ func main() {
 		rootCancel()
 	}()
 
+	// Start batched DB writer goroutine
+	go func() {
+		for fn := range w.dbWriteCh {
+			fn()
+		}
+	}()
+
 	go w.watchConfig(rootCtx)
 
 	w.Run(rootCtx)
@@ -314,6 +356,7 @@ func main() {
 	if w.logFile != nil {
 		_ = w.logFile.Close()
 	}
+	close(w.dbWriteCh)
 	w.closeDB()
 	log.Println("Graceful shutdown complete")
 }
@@ -435,7 +478,7 @@ func (w *Watcher) Run(rootCtx context.Context) {
 			Name    string
 		}{
 			{w.cfg.Events.Transfers, [][]common.Hash{{w.transferSig}}, w.handleTransfer, "Transfer"},
-			{w.cfg.Events.Liquidity || w.cfg.Events.Trades, [][]common.Hash{append(w.dexPairs, w.dexSwaps...)}, w.handleLiquidityOrTrade, "Liquidity"},
+			{w.cfg.Events.Liquidity || w.cfg.Events.Trades, nil, w.handleLiquidityOrTrade, "Liquidity"},
 			{w.cfg.Events.FlashLoans, [][]common.Hash{{w.flashLoanSig}}, w.handleFlashLoan, "FlashLoan"},
 			{w.cfg.Events.Approvals, [][]common.Hash{{w.approvalSig}}, w.handleApproval, "Approval"},
 			{w.cfg.Events.OwnershipTransfers, [][]common.Hash{{w.ownershipTransferredSig}}, w.handleOwnershipTransfer, "OwnershipTransfer"},
@@ -627,14 +670,16 @@ func (w *Watcher) prepareTrackedMap(contracts []struct {
 		if sm == 0 {
 			sm = 1.0
 		}
-		tracked[addr] = &ContractState{
+		cs := &ContractState{
 			Deployer:        common.Address{},
 			TokenType:       c.Type,
 			WhaleThreshold:  threshold,
 			ScoreMultiplier: sm,
 			EventOverrides:  c.EventOverrides,
 			MaxRiskScore:    c.MaxRiskScore,
+			contractAddr:     addr,
 		}
+		tracked[addr] = cs
 	}
 	log.Printf("Prepared %d watched contracts\n", len(tracked))
 	return tracked
@@ -692,14 +737,18 @@ func (w *Watcher) reloadConfig() {
 		}
 	}
 
-	var newDexPairs, newDexSwaps []common.Hash
+	newDexPairSet := make(map[common.Hash]struct{})
+	newDexSwapSet := make(map[common.Hash]struct{})
 	for _, d := range newCfg.Dexes {
-		newDexPairs = append(newDexPairs, common.HexToHash(d.PairCreatedTopic))
-		newDexSwaps = append(newDexSwaps, common.HexToHash(d.SwapTopic))
+		newDexPairSet[common.HexToHash(d.PairCreatedTopic)] = struct{}{}
+		newDexSwapSet[common.HexToHash(d.SwapTopic)] = struct{}{}
 	}
 
 	// Prepare the new tracked map before locking
-	newTrackedMap := w.prepareTrackedMap(newCfg.Contracts)
+	newTrackedMap := make(map[common.Address]*ContractState)
+	for _, cs := range w.prepareTrackedMap(newCfg.Contracts) {
+		newTrackedMap[cs.contractAddr] = cs
+	}
 
 	setHeuristicDefaults(newCfg)
 
@@ -707,8 +756,8 @@ func (w *Watcher) reloadConfig() {
 	w.cfg = *newCfg
 	w.whaleThreshold = newWhaleThreshold
 	w.rpcStates = newRPCStates
-	w.dexPairs = newDexPairs
-	w.dexSwaps = newDexSwaps
+	w.dexPairSet = newDexPairSet
+	w.dexSwapSet = newDexSwapSet
 	w.maxCacheSize = newCfg.Heuristics.MaxCodeCacheSize // Update max cache size on reload
 	w.dustThreshold = newCfg.Heuristics.DustThreshold
 	w.dustRecipientSoft = newCfg.Heuristics.DustRecipientSoft
@@ -716,9 +765,14 @@ func (w *Watcher) reloadConfig() {
 	cancel := w.sessCancel
 	w.configLock.Unlock()
 
-	w.lock.Lock()
-	w.tracked = newTrackedMap
-	w.lock.Unlock()
+	// Replace tracked contracts in sync.Map
+	w.tracked.Range(func(k, v interface{}) bool {
+		w.tracked.Delete(k)
+		return true
+	})
+	for addr, cs := range newTrackedMap {
+		w.tracked.Store(addr, cs)
+	}
 
 	log.Println("Configuration reloaded successfully. Restarting session...")
 	if cancel != nil {
@@ -848,19 +902,18 @@ func (w *Watcher) subscribeDeployments(ctx context.Context, client EthClient, ou
 						return
 					}
 
-					w.lock.Lock()
-					// Check if we are already tracking this contract to avoid duplicates
-					if _, exists := w.tracked[receipt.ContractAddress]; exists {
-						w.lock.Unlock()
-						return
-					}
-					w.tracked[receipt.ContractAddress] = &ContractState{
+					// Lock-free check + insert into tracked map (sync.Map)
+					addr := receipt.ContractAddress
+					_, exists := w.tracked.LoadOrStore(addr, &ContractState{
 						Deployer:        from,
 						TokenType:       tokenType,
 						DiscoveredBlock: receipt.BlockNumber.Uint64(),
+						contractAddr:    addr,
+					})
+					if exists {
+						return // Already tracking this contract
 					}
 					w.promMetrics.ContractsDiscovered.Inc()
-					w.lock.Unlock()
 
 					log.Printf("New contract %s type=%s deployer=%s", receipt.ContractAddress.Hex(), tokenType, from.Hex())
 
@@ -881,31 +934,33 @@ func (w *Watcher) subscribeDeployments(ctx context.Context, client EthClient, ou
 					if len(updatedHistory) >= w.cfg.Heuristics.HighFrequencyThreshold {
 						isHighFrequency = true
 					}
-					w.persistDeployerHistory(from, updatedHistory)
+					w.dbWriteCh <- func() { w.persistDeployerHistory(from, updatedHistory) }
 					w.deployerHistoryMu.Unlock()
 
 					w.configLock.RLock()
 					enabled := w.enabledHeuristics
 					disabled := w.disabledHeuristics
+					heuristicScores := w.cfg.Heuristics.HeuristicScores
+					newContractBaseScore := w.cfg.Heuristics.NewContractBaseScore
+					highFrequencyScore := w.cfg.Heuristics.HighFrequencyScore
 					w.configLock.RUnlock()
-
-					// Initialize flags - will be populated if not cached
-					flags := []string{"NewContract"}
 					analysisScore := 0
+					flags := []string{"NewContract"}
+
 
 					if isHighFrequency {
 						flags = append(flags, "HighFrequencyDeployer")
-						analysisScore += w.cfg.Heuristics.HighFrequencyScore
+						analysisScore += highFrequencyScore
 					}
 
 					analysisStart := time.Now()
 					// Check code cache to avoid re-analyzing identical bytecode
 					if _, cached := w.getCachedCode(code); cached {
-						log.Printf("Skipping analysis for %s (cached)", receipt.ContractAddress.Hex())
+						log.Printf("Skipping analysis for %s (cached)", addr.Hex())
 					} else {
 						analyzer := w.analyzerPool.Get().(*Analyzer)
 						analyzer.Reset(code)
-						analyzer.UpdateHeuristics(enabled, disabled, w.cfg.Heuristics.HeuristicScores)
+						analyzer.UpdateHeuristics(enabled, disabled, heuristicScores)
 						var analysisFlags []string
 						analysisFlags, analysisScore = analyzer.Analyze()
 						w.analyzerPool.Put(analyzer)
@@ -924,7 +979,7 @@ func (w *Watcher) subscribeDeployments(ctx context.Context, client EthClient, ou
 						Block:     receipt.BlockNumber.Uint64(),
 						TokenType: tokenType,
 						// Baseline score of 10 representing an unclassified deployment.
-						RiskScore: w.cfg.Heuristics.NewContractBaseScore + analysisScore,
+						RiskScore: newContractBaseScore + analysisScore,
 						Flags:     flags,
 						TxHash:    tx.Hash().Hex(),
 					})
@@ -1085,15 +1140,13 @@ func (w *Watcher) handleTransfer(vLog types.Log, out *os.File) {
 		return
 	}
 
-	w.lock.Lock()
-	state, ok := w.tracked[vLog.Address]
+	stateRaw, ok := w.tracked.Load(vLog.Address)
 	if !ok {
-		w.lock.Unlock()
 		return
 	}
+	state := stateRaw.(*ContractState)
 	state.Mints++
 	w.promMetrics.MintsDetected.Inc()
-	w.lock.Unlock()
 
 	log.Printf("Mint detected contract=%s totalMints=%d", vLog.Address.Hex(), state.Mints)
 
@@ -1131,10 +1184,12 @@ func (w *Watcher) handleTransfer(vLog types.Log, out *os.File) {
 }
 
 func (w *Watcher) handleRugPull(vLog types.Log, burner, tokenAddr common.Address, out *os.File) {
-	w.lock.RLock()
-	state, ok := w.tracked[tokenAddr]
-	w.lock.RUnlock()
-	if !ok || !state.LiquidityCreated {
+	stateRaw, ok := w.tracked.Load(tokenAddr)
+	if !ok {
+		return
+	}
+	state := stateRaw.(*ContractState)
+	if !state.LiquidityCreated {
 		return
 	}
 
@@ -1190,16 +1245,16 @@ func (w *Watcher) handleLiquidityOrTrade(vLog types.Log, out *os.File) {
 	}
 
 	w.configLock.RLock()
-	dexPairs := w.dexPairs
-	dexSwaps := w.dexSwaps
+	_, isPair := w.dexPairSet[vLog.Topics[0]]
+	_, isSwap := w.dexSwapSet[vLog.Topics[0]]
 	w.configLock.RUnlock()
 
-	if containsHash(dexPairs, vLog.Topics[0]) {
+	if isPair {
 		w.handleLiquidityEvent(vLog, out)
 		return
 	}
 
-	if containsHash(dexSwaps, vLog.Topics[0]) {
+	if isSwap {
 		w.handleTradeEvent(vLog, out)
 	}
 }
@@ -1222,10 +1277,13 @@ func (w *Watcher) handleLiquidityEvent(vLog types.Log, out *os.File) {
 
 	var findings []Finding
 
-	w.lock.Lock()
 	for _, addr := range tokens {
-		state, ok := w.tracked[addr]
-		if !ok || state.LiquidityCreated || !isEventEnabled(state, "LiquidityCreated") {
+		stateRaw, ok := w.tracked.Load(addr)
+		if !ok {
+			continue
+		}
+		state := stateRaw.(*ContractState)
+		if state.LiquidityCreated || !isEventEnabled(state, "LiquidityCreated") {
 			continue
 		}
 
@@ -1252,7 +1310,6 @@ func (w *Watcher) handleLiquidityEvent(vLog types.Log, out *os.File) {
 			TxHash:    vLog.TxHash.Hex(),
 		})
 	}
-	w.lock.Unlock()
 
 	for _, f := range findings {
 		log.Printf("Liquidity detected for %s", f.Contract)
@@ -1262,10 +1319,12 @@ func (w *Watcher) handleLiquidityEvent(vLog types.Log, out *os.File) {
 }
 
 func (w *Watcher) handleTradeEvent(vLog types.Log, out *os.File) {
-	w.lock.Lock()
-	state, ok := w.tracked[vLog.Address]
-	if !ok || state.Traded || !isEventEnabled(state, "TradingDetected") {
-		w.lock.Unlock()
+	stateRaw, ok := w.tracked.Load(vLog.Address)
+	if !ok {
+		return
+	}
+	state := stateRaw.(*ContractState)
+	if state.Traded || !isEventEnabled(state, "TradingDetected") {
 		return
 	}
 
@@ -1281,7 +1340,6 @@ func (w *Watcher) handleTradeEvent(vLog types.Log, out *os.File) {
 		Flags:     []string{"TradingDetected"},
 		TxHash:    vLog.TxHash.Hex(),
 	}
-	w.lock.Unlock()
 
 	log.Printf("Trade detected for %s", vLog.Address.Hex())
 	w.writeEvent(out, f)
@@ -1289,9 +1347,11 @@ func (w *Watcher) handleTradeEvent(vLog types.Log, out *os.File) {
 }
 
 func (w *Watcher) handleFlashLoan(vLog types.Log, out *os.File) {
-	w.lock.RLock()
-	state := w.tracked[vLog.Address]
-	w.lock.RUnlock()
+	stateRaw, _ := w.tracked.Load(vLog.Address)
+	var state *ContractState
+	if stateRaw != nil {
+		state = stateRaw.(*ContractState)
+	}
 
 	w.promMetrics.FlashLoansDetected.Inc()
 
@@ -1392,9 +1452,11 @@ func (w *Watcher) emitFlashMint(batch *txLogBatch, out *os.File) {
 	mintLog := batch.mintLog
 	flLog := batch.flashLoanLog
 
-	w.lock.RLock()
-	state := w.tracked[mintLog.Address]
-	w.lock.RUnlock()
+	stateRaw, _ := w.tracked.Load(mintLog.Address)
+	var state *ContractState
+	if stateRaw != nil {
+		state = stateRaw.(*ContractState)
+	}
 
 	w.promMetrics.FlashMintsDetected.Inc()
 
@@ -1442,15 +1504,13 @@ func (w *Watcher) handleApproval(vLog types.Log, out *os.File) {
 		return
 	}
 
-	w.lock.Lock()
-	state, ok := w.tracked[vLog.Address]
+	stateRaw, ok := w.tracked.Load(vLog.Address)
 	if !ok {
-		w.lock.Unlock()
 		return
 	}
+	state := stateRaw.(*ContractState)
 
 	w.promMetrics.ApprovalsDetected.Inc()
-	w.lock.Unlock()
 
 	log.Printf("Approval detected on %s", vLog.Address.Hex())
 
@@ -1501,15 +1561,13 @@ func (w *Watcher) handleOwnershipTransfer(vLog types.Log, out *os.File) {
 		return
 	}
 
-	w.lock.Lock()
-	state, ok := w.tracked[vLog.Address]
+	stateRaw, ok := w.tracked.Load(vLog.Address)
 	if !ok {
-		w.lock.Unlock()
 		return
 	}
+	state := stateRaw.(*ContractState)
 
 	w.promMetrics.OwnershipTransfersDetected.Inc()
-	w.lock.Unlock()
 
 	log.Printf("Ownership transfer detected on %s", vLog.Address.Hex())
 

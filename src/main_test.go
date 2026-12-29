@@ -62,15 +62,16 @@ func BenchmarkWatcher_HandleTransfer(b *testing.B) {
 	defer func() { _ = tmpFile.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:  common.Address{},
 		TokenType: "ERC20",
-	}
+	})
+
 
 	vLog := types.Log{
 		Address: common.HexToAddress(contractAddr),
@@ -107,16 +108,17 @@ func TestWatcher_LargeApprovalFlag(t *testing.T) {
 	// Setup Watcher with global threshold
 	threshold := new(big.Int).SetInt64(1000)
 	w := &Watcher{
-		tracked:        make(map[common.Address]*ContractState),
+		tracked:        sync.Map{},
 		whaleThreshold: threshold,
 		promMetrics:    metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:  common.Address{},
 		TokenType: "ERC20",
-	}
+	})
+
 
 	// Test: Approval exceeding threshold
 	log1 := types.Log{
@@ -166,15 +168,16 @@ func TestWatcher_InfiniteApprovalFlag(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:  common.Address{},
 		TokenType: "ERC20",
-	}
+	})
+
 
 	// Max Uint256
 	maxUint256 := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
@@ -279,7 +282,7 @@ func TestWatcher_ReloadConfig(t *testing.T) {
 	// Setup Watcher
 	w := &Watcher{
 		configPath: configPath,
-		tracked:    make(map[common.Address]*ContractState),
+		tracked:    sync.Map{},
 	}
 
 	// Load initial config
@@ -339,7 +342,7 @@ func TestWatcher_CodeAnalysisFlagsMetric(t *testing.T) {
 			Concurrency:      1,
 			AnalyzerPoolSize: 1,
 		},
-		tracked:         make(map[common.Address]*ContractState),
+		tracked:         sync.Map{},
 		chainID:         big.NewInt(1),
 		codeCache:       make(map[common.Hash][]byte),
 		deployerHistory: make(map[common.Address][]time.Time),
@@ -457,16 +460,17 @@ func TestWatcher_WhaleTransferFlag(t *testing.T) {
 	// Setup Watcher with global threshold
 	threshold := new(big.Int).SetInt64(1000)
 	w := &Watcher{
-		tracked:        make(map[common.Address]*ContractState),
+		tracked:        sync.Map{},
 		whaleThreshold: threshold,
 		promMetrics:    metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:  common.Address{},
 		TokenType: "ERC20",
-	}
+	})
+
 
 	// Test: Transfer exceeding threshold
 	log1 := types.Log{
@@ -597,7 +601,7 @@ func TestWatcher_Run_RPCRotation(t *testing.T) {
 			Output: tmpFile.Name(),
 			// Events: default zero value (all false) to simplify test
 		},
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
@@ -687,15 +691,16 @@ func TestWatcher_HandleOwnershipTransfer(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:  common.Address{},
 		TokenType: "ERC20",
-	}
+	})
+
 
 	// Test 1: Normal Transfer
 	newOwner := "0x9999999999999999999999999999999999999999"
@@ -906,7 +911,7 @@ func TestWatcher_HighFrequencyDeployer(t *testing.T) {
 				HighFrequencyWindow:    365 * 24 * time.Hour,
 			},
 		},
-		tracked:         make(map[common.Address]*ContractState),
+		tracked:         sync.Map{},
 		chainID:         big.NewInt(1),
 		codeCache:       make(map[common.Hash][]byte),
 		deployerHistory: make(map[common.Address][]time.Time), // Initialize deployerHistory
@@ -1115,7 +1120,7 @@ func TestWatcher_FlashMintDetection(t *testing.T) {
 						MaxRiskScore: 999,
 					},
 				},
-				tracked:      make(map[common.Address]*ContractState),
+				tracked:      sync.Map{},
 				promMetrics:  metrics.NewWatcherMetrics(),
 				transferSig:  transferSig,
 				flashLoanSig: flashLoanSig,
@@ -1123,10 +1128,11 @@ func TestWatcher_FlashMintDetection(t *testing.T) {
 			}
 
 			contractAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-			w.tracked[contractAddr] = &ContractState{
+			w.tracked.Store(contractAddr, &ContractState{
 				Deployer:  common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 				TokenType: "ERC20",
-			}
+			})
+
 
 			txHash := common.HexToHash("0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef")
 
@@ -1216,17 +1222,18 @@ func TestWatcher_EventOverride(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:        common.Address{},
 		TokenType:       "ERC20",
 		EventOverrides:  map[string]bool{"MintDetected": false},
 		ScoreMultiplier: 1.0,
-	}
+	})
+
 
 	log1 := types.Log{
 		Address: common.HexToAddress(contractAddr),
@@ -1266,17 +1273,18 @@ func TestWatcher_EventOverride_AllowsUnlisted(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:        common.Address{},
 		TokenType:       "ERC20",
 		EventOverrides:  map[string]bool{"MintDetected": false},
 		ScoreMultiplier: 1.0,
-	}
+	})
+
 
 	log1 := types.Log{
 		Address: common.HexToAddress(contractAddr),
@@ -1319,16 +1327,17 @@ func TestWatcher_ScoreMultiplier(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:        common.Address{},
 		TokenType:       "ERC20",
 		ScoreMultiplier: 2.0,
-	}
+	})
+
 
 	log1 := types.Log{
 		Address: common.HexToAddress(contractAddr),
@@ -1377,17 +1386,18 @@ func TestWatcher_MaxRiskScore(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0x1234567890123456789012345678901234567890"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:        common.Address{},
 		TokenType:       "ERC20",
 		ScoreMultiplier: 10.0,
 		MaxRiskScore:    5,
-	}
+	})
+
 
 	log1 := types.Log{
 		Address: common.HexToAddress(contractAddr),
@@ -1437,7 +1447,7 @@ func TestWatcher_FlashMintDetection_NoMatch(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:      make(map[common.Address]*ContractState),
+		tracked:      sync.Map{},
 		promMetrics:  metrics.NewWatcherMetrics(),
 		transferSig:  transferSig,
 		flashLoanSig: flashLoanSig,
@@ -1567,17 +1577,18 @@ func TestWatcher_HandleLiquidityEvent(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:      make(map[common.Address]*ContractState),
+		tracked:      sync.Map{},
 		promMetrics:  metrics.NewWatcherMetrics(),
-		dexPairs:     []common.Hash{uniswapV2PairCreated},
+		dexPairSet:     map[common.Hash]struct{}{uniswapV2PairCreated: {}},
 		trackedPairs: make(map[common.Address]common.Address),
 	}
 
 	tokenAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	w.tracked[tokenAddr] = &ContractState{
+	w.tracked.Store(tokenAddr, &ContractState{
 		Deployer:  common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 		TokenType: "ERC20",
-	}
+	})
+
 
 	pairAddr := common.HexToAddress("0xcccccccccccccccccccccccccccccccccccccccc")
 	// PairCreated log: topic[1]=token0, topic[2]=token1, data=pair address
@@ -1629,18 +1640,19 @@ func TestWatcher_HandleLiquidityEvent_SkipDuplicate(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:      make(map[common.Address]*ContractState),
+		tracked:      sync.Map{},
 		promMetrics:  metrics.NewWatcherMetrics(),
-		dexPairs:     []common.Hash{uniswapV2PairCreated},
+		dexPairSet:     map[common.Hash]struct{}{uniswapV2PairCreated: {}},
 		trackedPairs: make(map[common.Address]common.Address),
 	}
 
 	tokenAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	w.tracked[tokenAddr] = &ContractState{
+	w.tracked.Store(tokenAddr, &ContractState{
 		Deployer:         common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 		TokenType:        "ERC20",
 		LiquidityCreated: true,
-	}
+	})
+
 
 	log1 := types.Log{
 		Topics: []common.Hash{
@@ -1679,16 +1691,17 @@ func TestWatcher_HandleTradeEvent(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
-		dexSwaps:    []common.Hash{uniswapV2Swap},
+		dexSwapSet: map[common.Hash]struct{}{uniswapV2Swap: {}},
 	}
 
 	tokenAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	w.tracked[tokenAddr] = &ContractState{
+	w.tracked.Store(tokenAddr, &ContractState{
 		Deployer:  common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 		TokenType: "ERC20",
-	}
+	})
+
 
 	log1 := types.Log{
 		Address: tokenAddr,
@@ -1731,17 +1744,18 @@ func TestWatcher_HandleTradeEvent_SkipDuplicate(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
-		dexSwaps:    []common.Hash{uniswapV2Swap},
+		dexSwapSet: map[common.Hash]struct{}{uniswapV2Swap: {}},
 	}
 
 	tokenAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	w.tracked[tokenAddr] = &ContractState{
+	w.tracked.Store(tokenAddr, &ContractState{
 		Deployer:  common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 		TokenType: "ERC20",
 		Traded:    true,
-	}
+	})
+
 
 	log1 := types.Log{
 		Address: tokenAddr,
@@ -1780,15 +1794,16 @@ func TestWatcher_HandleFlashLoan_Tracked(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	tokenAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	w.tracked[tokenAddr] = &ContractState{
+	w.tracked.Store(tokenAddr, &ContractState{
 		Deployer:  common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 		TokenType: "ERC20",
-	}
+	})
+
 
 	flashLoanSig := common.HexToHash("0x631042c832b07452973831137f2d73e395028b44b250dedc5abb0ee766e168ac")
 	log1 := types.Log{
@@ -1843,7 +1858,7 @@ func TestWatcher_HandleFlashLoan_Untracked(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
@@ -1928,18 +1943,19 @@ func TestWatcher_HandleRugPull(t *testing.T) {
 				RugPullWindow: 24 * time.Hour,
 			},
 		},
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	deployer := common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	tokenAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	w.tracked[tokenAddr] = &ContractState{
+	w.tracked.Store(tokenAddr, &ContractState{
 		Deployer:         deployer,
 		TokenType:        "ERC20",
 		LiquidityCreated: true,
 		LiquidityBlock:   90,
-	}
+	})
+
 
 	burner := deployer
 	log1 := types.Log{
@@ -1977,16 +1993,17 @@ func TestWatcher_HandleRugPull_WrongBurner(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	tokenAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	w.tracked[tokenAddr] = &ContractState{
+	w.tracked.Store(tokenAddr, &ContractState{
 		Deployer:         common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 		TokenType:        "ERC20",
 		LiquidityCreated: true,
-	}
+	})
+
 
 	// Different burner, not the deployer
 	burner := common.HexToAddress("0xcccccccccccccccccccccccccccccccccccccccc")
@@ -2069,15 +2086,16 @@ func TestWatcher_MintToDeployer(t *testing.T) {
 
 	deployer := common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:  deployer,
 		TokenType: "ERC20",
-	}
+	})
+
 
 	log1 := types.Log{
 		Address: common.HexToAddress(contractAddr),
@@ -2124,16 +2142,17 @@ func TestWatcher_MultipleMints(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:     make(map[common.Address]*ContractState),
+		tracked:     sync.Map{},
 		promMetrics: metrics.NewWatcherMetrics(),
 	}
 
 	contractAddr := "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	w.tracked[common.HexToAddress(contractAddr)] = &ContractState{
+	w.tracked.Store(common.HexToAddress(contractAddr), &ContractState{
 		Deployer:  common.Address{},
 		TokenType: "ERC20",
 		Mints:     1, // Pre-set to 1 so this is the second mint
-	}
+	})
+
 
 	log1 := types.Log{
 		Address: common.HexToAddress(contractAddr),
@@ -2206,18 +2225,19 @@ func TestWatcher_EarlyBuyDetection(t *testing.T) {
 				},
 			},
 		},
-		tracked:      make(map[common.Address]*ContractState),
+		tracked:      sync.Map{},
 		promMetrics:  metrics.NewWatcherMetrics(),
 		trackedPairs: make(map[common.Address]common.Address),
 	}
 
 	pairAddr := common.HexToAddress("0xcccccccccccccccccccccccccccccccccccccccc")
 	tokenAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	w.tracked[tokenAddr] = &ContractState{
+	w.tracked.Store(tokenAddr, &ContractState{
 		Deployer:        common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 		TokenType:       "ERC20",
 		DiscoveredBlock: 100,
-	}
+	})
+
 	w.trackedPairs[pairAddr] = tokenAddr
 
 	// Mint to pair address within snipe window (block 102 - discovered 100 = delta 2 ≤ 5)
@@ -2296,18 +2316,19 @@ func TestWatcher_EarlyBuyDetection_OutsideWindow(t *testing.T) {
 				SnipeWindowBlocks: 5,
 			},
 		},
-		tracked:      make(map[common.Address]*ContractState),
+		tracked:      sync.Map{},
 		promMetrics:  metrics.NewWatcherMetrics(),
 		trackedPairs: make(map[common.Address]common.Address),
 	}
 
 	pairAddr := common.HexToAddress("0xcccccccccccccccccccccccccccccccccccccccc")
 	tokenAddr := common.HexToAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	w.tracked[tokenAddr] = &ContractState{
+	w.tracked.Store(tokenAddr, &ContractState{
 		Deployer:        common.HexToAddress("0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
 		TokenType:       "ERC20",
 		DiscoveredBlock: 100,
-	}
+	})
+
 	w.trackedPairs[pairAddr] = tokenAddr
 
 	// Mint to pair address outside snipe window (block 200 - 100 = delta 100 > 5)
@@ -2353,7 +2374,7 @@ func TestWatcher_DustDistribution(t *testing.T) {
 	defer func() { _ = f.Close() }()
 
 	w := &Watcher{
-		tracked:           make(map[common.Address]*ContractState),
+		tracked:           sync.Map{},
 		promMetrics:       metrics.NewWatcherMetrics(),
 		dustThreshold:     1000,
 		dustRecipientSoft: 2,
@@ -2365,7 +2386,7 @@ func TestWatcher_DustDistribution(t *testing.T) {
 		TokenType: "ERC20",
 		dustSeen:  make(map[common.Address]struct{}),
 	}
-	w.tracked[common.HexToAddress(contractAddr)] = state
+	w.tracked.Store(common.HexToAddress(contractAddr), state)
 
 	// First dust mint (value 100 <= 1000)
 	log1 := types.Log{
