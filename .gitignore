@@ -9,6 +9,8 @@
 *.dylib
 evm-watchtower
 build/
+_build/
+bin/
 
 # Test binary, built with `go test -c`
 *.test
@@ -19,27 +21,45 @@ coverage.*
 *.coverprofile
 profile.cov
 
-# Dependency directories (remove the comment below to include it)
-# vendor/
+# Dependency directories
+vendor/
 
 # Go workspace file
 go.work
 go.work.sum
 
-# env file
+# Environment / secrets (never commit)
 .env
+.env.local
+.env.*.local
+config.local.json
+config.*.local.json
+*.cfg
+credentials/
 
 # Editor/IDE
-# .idea/
 .vscode/
+.idea/
+*.swp
+*.swo
+*~
+.opencode/
+.cline/
+.qwen/
+.codex/
 
 # Logfiles/output
 *.log
 *.out
 *.tmp
 *.jsonl
+*.jsonl.*
 *.db
-.opencode
+*.db.*
 
 # Local-only attic (preserved old repos/data, never commit)
 _backups/
+
+# OS
+.DS_Store
+Thumbs.db
