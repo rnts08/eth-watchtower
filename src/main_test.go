@@ -2621,3 +2621,4 @@ func TestWatcher_GossipMessageJSON(t *testing.T) {
 		t.Errorf("Expected flags [Mintable], got %v", decoded.Contracts[0].Flags)
 	}
 }
+
