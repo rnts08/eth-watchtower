@@ -16,7 +16,6 @@ import (
 	"sync"
 	"syscall"
 	"time"
-	"unsafe"
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
@@ -170,7 +169,7 @@ type ethClientWrapper struct {
 }
 
 func (w *ethClientWrapper) SubscribePendingTransactions(ctx context.Context, ch chan<- *types.Transaction) (ethereum.Subscription, error) {
-	publicCh := make(chan types.Transaction, 1024)
+	publicCh := make(chan interface{}, 1024)
 	sub, err := w.rpcClient.Subscribe(ctx, "eth_subscribe", publicCh, "newPendingTransactions")
 	if err != nil {
 		return nil, err
@@ -178,13 +177,15 @@ func (w *ethClientWrapper) SubscribePendingTransactions(ctx context.Context, ch 
 	go func() {
 		for {
 			select {
-			case rawTx, ok := <-publicCh:
+			case raw, ok := <-publicCh:
 				if !ok {
 					return
 				}
-				// Use unsafe.Pointer to avoid noCopy vet check on types.Transaction
-				// The transaction is immutable after construction, so sharing a pointer is safe
-				ch <- (*types.Transaction)(unsafe.Pointer(&rawTx))
+				rawTx, ok := raw.(*types.Transaction)
+				if !ok {
+					continue
+				}
+				ch <- rawTx
 			case <-ctx.Done():
 				return
 			}
