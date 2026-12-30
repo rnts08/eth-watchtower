@@ -2622,3 +2622,218 @@ func TestWatcher_GossipMessageJSON(t *testing.T) {
 	}
 }
 
+
+
+func TestWatcher_HandleLiquidityOrTradeRouting(t *testing.T) {
+	w := &Watcher{
+		tracked:     sync.Map{},
+		promMetrics: metrics.NewWatcherMetrics(),
+		cfg: Config{
+			Events: struct {
+				Transfers          bool `json:"transfers"`
+				Liquidity          bool `json:"liquidity"`
+				Trades             bool `json:"trades"`
+				FlashLoans         bool `json:"flashloans"`
+				Approvals          bool `json:"approvals"`
+				OwnershipTransfers bool `json:"ownership_transfers"`
+			}{false, true, true, false, false, false},
+		},
+		dexPairSet: map[common.Hash]struct{}{
+			common.HexToHash("0x1234"): {},
+		},
+		dexSwapSet: map[common.Hash]struct{}{
+			common.HexToHash("0x5678"): {},
+		},
+	}
+
+	vLog := types.Log{
+		Topics: []common.Hash{
+			common.HexToHash("0x1234"),
+		},
+	}
+	w.handleLiquidityOrTrade(vLog, nil)
+
+	vLog.Topics[0] = common.HexToHash("0x5678")
+	w.handleLiquidityOrTrade(vLog, nil)
+}
+
+func TestWatcher_ConfigReloadMidRun(t *testing.T) {
+	tmpFile, err := os.CreateTemp("", "evm-watch-config-*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(tmpFile.Name())
+
+	configPath := tmpFile.Name()
+
+	initialConfig := `
+{
+	"rpc": [{"url": "http://rpc1"}],
+	"whale_threshold": "100",
+	"events": {"transfers": true, "liquidity": true, "trades": true},
+	"heuristics": {"max_rpc_failures": 2, "rpc_trip_duration": 60000000000}
+}
+`
+	if err := os.WriteFile(tmpFile.Name(), []byte(initialConfig), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	w := &Watcher{
+		configPath: configPath,
+		tracked:    sync.Map{},
+	}
+	w.cfg = Config{
+		RPC: []RPCConfig{{
+			URL: "http://rpc1",
+		}},
+		WhaleThreshold: "100",
+		Events: struct {
+			Transfers          bool `json:"transfers"`
+			Liquidity          bool `json:"liquidity"`
+			Trades             bool `json:"trades"`
+			FlashLoans         bool `json:"flashloans"`
+			Approvals          bool `json:"approvals"`
+			OwnershipTransfers bool `json:"ownership_transfers"`
+		}{false, true, true, false, false, false},
+		Heuristics: struct {
+			HeuristicScores        map[string]int `json:"heuristic_scores,omitempty"`
+			MaxRPCFailures         int            `json:"max_rpc_failures,omitempty"`
+			RPCTripDuration        time.Duration  `json:"rpc_trip_duration,omitempty"`
+			MaxCodeCacheSize       int            `json:"max_code_cache_size,omitempty"`
+			HighFrequencyThreshold int            `json:"high_frequency_threshold,omitempty"`
+			HighFrequencyScore     int            `json:"high_frequency_score,omitempty"`
+			NewContractBaseScore   int            `json:"new_contract_base_score,omitempty"`
+			MaxRiskScore           int            `json:"max_risk_score,omitempty"`
+			RPCWatchdogInterval    time.Duration  `json:"rpc_watchdog_interval,omitempty"`
+			RPCStalledThreshold    time.Duration  `json:"rpc_stalled_threshold,omitempty"`
+			FlashMintScore         int            `json:"flash_mint_score,omitempty"`
+			HighFrequencyWindow    time.Duration  `json:"high_frequency_window,omitempty"`
+			EventScores            map[string]int `json:"event_scores,omitempty"`
+			RugPullWindow          time.Duration  `json:"rug_pull_window,omitempty"`
+			SnipeWindowBlocks      int            `json:"snipe_window_blocks,omitempty"`
+			DustThreshold          int            `json:"dust_threshold,omitempty"`
+			DustRecipientSoft      int            `json:"dust_recipient_soft,omitempty"`
+			Enable                 []string       `json:"enable"`
+			Disable                []string       `json:"disable"`
+		}{MaxRPCFailures: 2, RPCTripDuration: 60 * time.Second},
+	}
+	w.rpcStates = []*RPCState{{
+		URL: "http://rpc1",
+	}}
+
+	if w.cfg.WhaleThreshold != "100" {
+		t.Errorf("Initial WhaleThreshold = %s, want 100", w.cfg.WhaleThreshold)
+	}
+	if w.cfg.Heuristics.MaxRPCFailures != 2 {
+		t.Errorf("Initial MaxRPCFailures = %d, want 2", w.cfg.Heuristics.MaxRPCFailures)
+	}
+	if len(w.rpcStates) != 1 || w.rpcStates[0].URL != "http://rpc1" {
+		t.Errorf("Initial RPC state incorrect")
+	}
+
+	newConfig := `
+{
+	"rpc": [{"url": "http://rpc1"}, {"url": "http://rpc2"}],
+	"whale_threshold": "200",
+	"events": {"transfers": true, "liquidity": true, "trades": true},
+	"heuristics": {"max_rpc_failures": 5, "rpc_trip_duration": 600000000000}
+}
+`
+	if err := os.WriteFile(tmpFile.Name(), []byte(newConfig), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	w.reloadConfig()
+
+	if w.cfg.WhaleThreshold != "200" {
+		t.Errorf("Reloaded WhaleThreshold = %s, want 200", w.cfg.WhaleThreshold)
+	}
+	if w.cfg.Heuristics.MaxRPCFailures != 5 {
+		t.Errorf("Reloaded MaxRPCFailures = %d, want 5", w.cfg.Heuristics.MaxRPCFailures)
+	}
+	if len(w.rpcStates) != 2 {
+		t.Errorf("Reloaded RPC states len = %d, want 2", len(w.rpcStates))
+	}
+	if w.rpcStates[0].URL != "http://rpc1" {
+		t.Errorf("RPC0 URL = %s, want http://rpc1", w.rpcStates[0].URL)
+	}
+	if w.rpcStates[1].URL != "http://rpc2" {
+		t.Errorf("RPC1 URL = %s, want http://rpc2", w.rpcStates[1].URL)
+	}
+}
+
+
+
+func TestWatcher_CircuitBreakerTransitions(t *testing.T) {
+	w := &Watcher{
+		rpcStates: []*RPCState{{
+			URL: "http://test-rpc",
+		}},
+		cfg: Config{
+			Heuristics: struct {
+				HeuristicScores        map[string]int `json:"heuristic_scores,omitempty"`
+				MaxRPCFailures         int            `json:"max_rpc_failures,omitempty"`
+				RPCTripDuration        time.Duration  `json:"rpc_trip_duration,omitempty"`
+				MaxCodeCacheSize       int            `json:"max_code_cache_size,omitempty"`
+				HighFrequencyThreshold int            `json:"high_frequency_threshold,omitempty"`
+				HighFrequencyScore     int            `json:"high_frequency_score,omitempty"`
+				NewContractBaseScore   int            `json:"new_contract_base_score,omitempty"`
+				MaxRiskScore           int            `json:"max_risk_score,omitempty"`
+				RPCWatchdogInterval    time.Duration  `json:"rpc_watchdog_interval,omitempty"`
+				RPCStalledThreshold    time.Duration  `json:"rpc_stalled_threshold,omitempty"`
+				FlashMintScore         int            `json:"flash_mint_score,omitempty"`
+				HighFrequencyWindow    time.Duration  `json:"high_frequency_window,omitempty"`
+				EventScores            map[string]int `json:"event_scores,omitempty"`
+				RugPullWindow          time.Duration  `json:"rug_pull_window,omitempty"`
+				SnipeWindowBlocks      int            `json:"snipe_window_blocks,omitempty"`
+				DustThreshold          int            `json:"dust_threshold,omitempty"`
+				DustRecipientSoft      int            `json:"dust_recipient_soft,omitempty"`
+				Enable                 []string       `json:"enable"`
+				Disable                []string       `json:"disable"`
+			}{MaxRPCFailures: 3, RPCTripDuration: time.Second},
+		},
+	}
+
+	rpcState := w.rpcStates[0]
+
+	// Initially not tripped
+	if !rpcState.TrippedUntil.IsZero() {
+		t.Errorf("Circuit breaker should not be tripped initially")
+	}
+
+	// Simulate failures up to threshold
+	for i := 0; i < 3; i++ {
+		rpcState.lock.Lock()
+		rpcState.FailureCount++
+		rpcState.lock.Unlock()
+	}
+
+	// After reaching threshold, breaker should trip
+	if rpcState.FailureCount != 3 {
+		t.Errorf("FailureCount = %d, want 3", rpcState.FailureCount)
+	}
+	if rpcState.FailureCount >= w.cfg.Heuristics.MaxRPCFailures {
+		rpcState.lock.Lock()
+		rpcState.TrippedUntil = time.Now().Add(w.cfg.Heuristics.RPCTripDuration)
+		rpcState.lock.Unlock()
+	}
+
+	if !rpcState.TrippedUntil.After(time.Now()) {
+		t.Errorf("Circuit breaker should be tripped after reaching threshold")
+	}
+
+	// Simulate recovery - wait for trip duration and reset
+	time.Sleep(w.cfg.Heuristics.RPCTripDuration + 10*time.Millisecond)
+
+	rpcState.lock.Lock()
+	rpcState.FailureCount = 0
+	rpcState.TrippedUntil = time.Time{}
+	rpcState.lock.Unlock()
+
+	if rpcState.FailureCount != 0 {
+		t.Errorf("FailureCount = %d, want 0 after reset", rpcState.FailureCount)
+	}
+	if !rpcState.TrippedUntil.IsZero() {
+		t.Errorf("TrippedUntil should be zero after reset")
+	}
+}

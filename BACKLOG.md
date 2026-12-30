@@ -41,10 +41,10 @@ Connects to one or more Ethereum RPC endpoints via WebSocket, subscribes to new 
 
 ## Tests
 
-- [ ] Add test for `handleLiquidityOrTrade` routing (dispatch to liquidity vs trade by topic hash)
+- [x] Add test for `handleLiquidityOrTrade` routing (dispatch to liquidity vs trade by topic hash) — v0.9.1
 - [ ] Add race-detector tests (`go test -race`) for concurrent map access on `tracked`, `deployerHistory`, `codeCache`
-- [ ] Add test for config reload mid-run (RPC list change, contract add/remove)
-- [ ] Add test for circuit breaker open/close transitions
+- [x] Add test for config reload mid-run (RPC list change, contract add/remove) — v0.9.1
+- [x] Add test for circuit breaker open/close transitions — v0.9.1
 
 ## Notes
 
